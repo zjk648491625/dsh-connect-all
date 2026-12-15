@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "FreeLLMAPI",
+    "description": "Connect DeepSeek Harness to a FreeLLMAPI gateway: read its config and model catalogue, manage providers, models, the finally exposed models and local model groups (random / synthesize / best_of), with AI config import and OpenCode integration."
+  }
+}

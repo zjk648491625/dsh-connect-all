@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "FreeLLMAPI",
+    "description": "把 FreeLLMAPI 聚合网关接入 DeepSeek Harness：读取 FreeLLMAPI 配置与模型目录，展示厂商、模型、最终提供的模型与模型组（random / synthesize / best_of），并支持 AI 导入配置与 OpenCode 联动。"
+  }
+}
