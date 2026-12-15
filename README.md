@@ -15,9 +15,10 @@ A DeepSeek Harness plugin that connects [FreeLLMAPI](https://github.com/zjk64849
   - `synthesize` — ask every member, then a judge model merges the answers into one.
   - `best_of` — ask every member, then a judge model picks the best.
   - The group name is the request model id; an upstream model id wins on collision. `synthesize` / `best_of` are buffered and do not forward tool calls.
-- **Provider list**: FreeLLMAPI providers, the plugin's own "extra providers" (direct OpenAI-compatible endpoints), local OpenCode credentials and other installed `dsh-connect-*` plugins. One click opens the FreeLLMAPI dashboard.
+- **Provider list**: FreeLLMAPI providers, the plugin's own "extra providers" (direct OpenAI-compatible endpoints) and other installed `dsh-connect-*` plugins. One click opens the FreeLLMAPI dashboard.
+- **One-click detect & import**: no hand-typing base URLs and keys. "Detect providers" reads what this machine already has — **environment variables** (`DEEPSEEK_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, … for 20+ vendors), **local clients' sign-ins** (OpenCode is one source among them, not a feature of its own; API-key entries are adopted, OAuth sessions skipped), **OpenAI-compatible services already running** (Ollama `:11434`, LM Studio `:1234`, no key needed) and providers already imported (flagged, never duplicated). Detection is offline and read-only; model lists are fetched on import.
 - **AI config import**: paste a pile of keys + vendors (ENV / JSON / CSV / free text); rules parse it first, then a FreeLLMAPI model (default `auto`) fills in vendors, base URLs and ownership; confirm to save as extra providers. Common vendors are built in (DeepSeek, OpenRouter, SiliconFlow, Groq, Gemini, Zhipu, Moonshot, DashScope, Volcano Ark, MiniMax, xAI, Mistral, Together, Fireworks, NVIDIA, Perplexity, Cerebras, DeepInfra, Novita, SambaNova, Ollama, LM Studio, OpenCode Zen, …) and custom base URLs from the AI are accepted too.
-- **OpenCode integration**: reads `~/.local/share/opencode/auth.json` and imports API-key providers as direct providers; writes FreeLLMAPI's URL + unified key into OpenCode's `opencode.json` + `auth.json` (same as FreeLLMAPI's `setup-opencode`) with `freellmapi/auto` as default.
+- **OpenCode integration**: OpenCode participates in the detection import above like any other client (it is a provider source, not a separate feature); the plugin can also write FreeLLMAPI's URL + unified key into OpenCode's `opencode.json` + `auth.json` (same as FreeLLMAPI's `setup-opencode`) with `freellmapi/auto` as default.
 - **Self-test / route check**: probes a model (or group) through DSH's own `llm.stream`.
 
 ## Settings page
@@ -27,7 +28,7 @@ Five tabs:
 | Tab | Contents |
 | --- | --- |
 | Overview | connection state, endpoint, key/database readiness, four counters (upstream / extra / groups / exposed), refresh, open dashboard, self-test |
-| Providers | FreeLLMAPI providers (keys, models), extra providers (toggle / delete / add), AI import, local OpenCode |
+| Providers | FreeLLMAPI providers (keys, models), extra providers (toggle / delete / add), **one-click detect & import**, AI import |
 | Models | sub-tabs "Upstream models" (search, tick = visible in DSH) and "Finally exposed" (what DSH actually offers) |
 | Groups | create / edit / delete / enable, strategy, member multi-select, judge model and prompt |
 | Settings | enable switch, FreeLLMAPI URL, unified API key, FreeLLMAPI home, database path, write OpenCode config, diagnostics |
@@ -76,21 +77,24 @@ npx dsh plugin --profile desktop add "file:<your dir>/dsh-connect-freellmapi"
 - `synthesize` and `best_of` need a judge model: FreeLLMAPI's `auto` by default, configurable in the Groups tab (any model id, including `vendor/model`). If every member fails the request returns 502.
 - Group strategies make one **non-streaming** call per member and then answer with a buffered SSE stream; tool calls only pass through for ordinary models and `random` groups.
 - Extra provider models have ids like `vendor/model` (e.g. `deepseek/deepseek-chat`). Their list comes from the provider's `/models`, falling back to the manually entered list or the AI-imported list.
-- AI import saves confirmed keys into the plugin's own `settings.json` (plain JSON under the DSH state dir); OpenCode OAuth providers (e.g. `github-copilot`) are not imported.
+- Imported keys live in the plugin's own `settings.json` (plain JSON under the DSH state dir). The detection and preview endpoints only ever return masks; plaintext keys stay on the Host. OAuth sessions (e.g. `github-copilot`) are not imported.
 
 ## Development
 
 The repository ships a host-free test suite (no DSH process needed; dependency stubs are created in a temp dir so the plugin directory stays clean):
 
 ```bash
-npm test          # 121 assertions: core bridge/parsers, client bundle render, Host routes
+npm test          # 153 assertions: bridge/parsers, provider detection, client render, Host routes
 npm run mock      # a mock FreeLLMAPI gateway on 127.0.0.1:3001 for end-to-end checks
 ```
 
 - `test/core.test.mjs` — rule/AI config parsing, SQLite config reading, the loopback bridge, all three group strategies, OpenCode config writing.
+- `test/detect.test.mjs` — one-click detection: environment variables, local client credentials, loopback service probing, masking and de-duplication.
 - `test/client.test.mjs` — loads `lib/client.js` through a stubbed module loader + React and asserts the locale keys, slot registrations and rendered panel.
 - `test/host.test.mjs` — mounts `lib/index.js` on a fake Cordis context and drives the real `status` / `action` HTTP handlers.
 
 ## License
 
 MIT
+
+

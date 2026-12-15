@@ -250,8 +250,27 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
   const auth = JSON.parse(await readFile(authPath, "utf8"));
   check("opencode config written", cfg.provider.freellmapi.options.apiKey === "fla-test-key" && cfg.model.startsWith("freellmapi/"), JSON.stringify(cfg).slice(0, 300));
   check("opencode auth written", auth.freellmapi.type === "api" && auth.freellmapi.key === "fla-test-key");
-  const r2 = await action("read-opencode");
-  check("read-opencode reports providers", r2.status === 200 && r2.body?.opencode?.found === true, r2.text.slice(0, 200));
+}
+
+// ---------------------------------------------------------------- provider detection
+{
+  // A client credential store contributes providers like any other source;
+  // OpenCode is not a separate feature.
+  process.env.DEEPSEEK_API_KEY = "sk-detect-deepseek-1234567890";
+  delete process.env.GROQ_API_KEY;
+  const r = await action("detect-providers");
+  check("detect-providers ok", r.status === 200 && r.body?.ok === true, r.text.slice(0, 300));
+  check("detect finds env vendor", (r.body?.providers ?? []).some((p) => p.id === "deepseek" && p.source === "env"), JSON.stringify(r.body?.providers?.map((p) => [p.id, p.source])));
+  check("detect never returns plaintext keys", !/sk-detect-deepseek-1234567890/.test(r.text), r.text.slice(0, 400));
+  check("detect masks keys", (r.body?.providers ?? []).filter((p) => p.hasKey).every((p) => p.keyHint.includes("…")), JSON.stringify(r.body?.providers?.map((p) => p.keyHint)));
+  check("detect reports sources", Array.isArray(r.body?.sources) && r.body.sources.some((s) => s.id === "env"), JSON.stringify(r.body?.sources));
+
+  const ids = (r.body?.providers ?? []).filter((p) => p.source === "env").map((p) => p.id);
+  const imported = await action("import-detected", { ids });
+  check("import-detected ok", imported.status === 200 && imported.body?.ok === true, imported.text.slice(0, 300));
+  const raw = JSON.parse(await readFile(join(home, "state", "dsh-connect-freellmapi", "settings.json"), "utf8"));
+  check("detected provider stored with real key", raw.extraProviders.some((p) => p.id === "deepseek" && p.apiKey === "sk-detect-deepseek-1234567890"), JSON.stringify(raw.extraProviders.map((p) => p.id)));
+  delete process.env.DEEPSEEK_API_KEY;
 }
 
 // ---------------------------------------------------------------- DB read (with groups + providers)
