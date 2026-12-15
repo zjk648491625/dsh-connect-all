@@ -78,6 +78,19 @@ npx dsh plugin --profile desktop add "file:<your dir>/dsh-connect-freellmapi"
 - Extra provider models have ids like `vendor/model` (e.g. `deepseek/deepseek-chat`). Their list comes from the provider's `/models`, falling back to the manually entered list or the AI-imported list.
 - AI import saves confirmed keys into the plugin's own `settings.json` (plain JSON under the DSH state dir); OpenCode OAuth providers (e.g. `github-copilot`) are not imported.
 
+## Development
+
+The repository ships a host-free test suite (no DSH process needed; dependency stubs are created in a temp dir so the plugin directory stays clean):
+
+```bash
+npm test          # 121 assertions: core bridge/parsers, client bundle render, Host routes
+npm run mock      # a mock FreeLLMAPI gateway on 127.0.0.1:3001 for end-to-end checks
+```
+
+- `test/core.test.mjs` — rule/AI config parsing, SQLite config reading, the loopback bridge, all three group strategies, OpenCode config writing.
+- `test/client.test.mjs` — loads `lib/client.js` through a stubbed module loader + React and asserts the locale keys, slot registrations and rendered panel.
+- `test/host.test.mjs` — mounts `lib/index.js` on a fake Cordis context and drives the real `status` / `action` HTTP handlers.
+
 ## License
 
 MIT

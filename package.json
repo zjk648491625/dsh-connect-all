@@ -16,6 +16,10 @@
   },
   "icon": "./icon.svg",
   "main": "lib/index.js",
+  "scripts": {
+    "test": "node test/core.test.mjs && node test/client.test.mjs && node test/host.test.mjs",
+    "mock": "node test/mock-freellmapi.mjs"
+  },
   "exports": {
     ".": "./lib/index.js",
     "./client": "./lib/client.js",

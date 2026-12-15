@@ -79,6 +79,19 @@ npx dsh plugin --profile desktop add "file:<你的目录>/dsh-connect-freellmapi
 - 其他厂商的模型 id 形如 `vendor/model`（例如 `deepseek/deepseek-chat`），在 DSH 模型选择器中直接可选；模型列表来自该厂商的 `/models`，失败时回退到手动填写的模型或 AI 导入的列表。
 - AI 导入会把解析确认后的 key 写入本插件自己的 `settings.json`（明文 JSON，位于用户目录的 DSH 状态目录下）；如不希望保存，可在导入预览后手动复制。OpenCode 的 OAuth 厂商（如 `github-copilot`）不会导入。
 
+## 开发与测试
+
+仓库自带一套**不需要 DSH 进程**的测试（依赖桩建在临时目录里，不会污染插件目录）：
+
+```bash
+npm test          # 121 项断言：桥接/解析、客户端 bundle 渲染、Host 路由
+npm run mock      # 在 127.0.0.1:3001 起一个模拟 FreeLLMAPI 网关，便于端到端验证
+```
+
+- `test/core.test.mjs`：规则/AI 配置解析、SQLite 配置读取、回环桥、三种模型组策略、OpenCode 配置写入。
+- `test/client.test.mjs`：用桩模块加载器 + 桩 React 加载 `lib/client.js`，断言 locale 键、slot 注册与面板渲染。
+- `test/host.test.mjs`：把 `lib/index.js` 挂到假 Cordis 上下文，驱动真实的 `status` / `action` HTTP 处理器。
+
 ## 许可
 
 MIT
