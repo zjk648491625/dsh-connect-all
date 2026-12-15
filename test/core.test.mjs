@@ -1,6 +1,6 @@
 // Local unit/integration tests for dsh-connect-freellmapi (no DSH host needed).
 import { createServer } from "node:http";
-import { mkdtemp, mkdir, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -8,11 +8,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const libDir = join(dirname(dirname(fileURLToPath(import.meta.url))), "lib");
 const lib = `${pathToFileURL(libDir).href}/`;
-const { parseConfigText, entriesToProviders, parseAiEntries, buildAiImportPrompt, normalizeExtraProviders, KNOWN_VENDORS } = await import(lib + "extra.js");
+const { parseConfigText, entriesToProviders, parseAiEntries, buildAiImportPrompt, normalizeExtraProviders } = await import(lib + "extra.js");
 const { readDbConfig, fetchModels, v1Url, completionText } = await import(lib + "freellmapi.js");
 const { startChatBridge } = await import(lib + "chat.js");
 const { normalizeGroup, normalizeGroups } = await import(lib + "settings.js");
-const { parseJsonc, writeOpencodeConfig, readOpencodeAuth } = await import(lib + "opencode.js");
 
 let passed = 0, failed = 0;
 function check(name, cond, detail) {
@@ -250,20 +249,61 @@ await bridge.close();
 await new Promise((r) => upstream.server.close(r));
 await new Promise((r) => extraSrv.server.close(r));
 
-// ---------------------------------------------------------------- opencode
-console.log("== opencode ==");
+// ---------------------------------------------------------------- vendors
+console.log("== vendors ==");
 {
-  const xdgConfig = join(dir, "cfg"), xdgData = join(dir, "data");
-  process.env.XDG_CONFIG_HOME = xdgConfig;
-  process.env.XDG_DATA_HOME = xdgData;
-  const res = await writeOpencodeConfig({ baseUrl: v1Url(baseUrl), apiKey: "unified-test-key", models: [{ id: "auto", name: "Auto", contextWindow: 128000 }], defaultModel: "auto" });
-  check("opencode files written", res.ok && res.files.length === 2);
-  const auth = await readOpencodeAuth();
-  check("opencode auth readable", auth.found && auth.providers.some((p) => p.id === "freellmapi" && p.hasKey === true), JSON.stringify(auth));
-  const { readFile } = await import("node:fs/promises");
-  const cfg = parseJsonc(await readFile(res.files[0], "utf8"));
-  check("opencode provider block", cfg.provider.freellmapi.options.apiKey === "unified-test-key" && cfg.model === "freellmapi/auto" && cfg.provider.freellmapi.models.auto);
-  check("jsonc lenient parse", parseJsonc('{ // c\n "a": 1, /* b */ "b": [1,2,], }').a === 1);
+  const { VENDORS, vendorOf, canonicalId, vendorName, quotaVendors } = await import(lib + "vendors.js");
+  check("vendor registry populated", VENDORS.length >= 20, String(VENDORS.length));
+  check("vendorOf resolves alias", vendorOf("kimi")?.id === "moonshot", vendorOf("kimi")?.id);
+  check("canonicalId maps alias", canonicalId("gemini") === "google", canonicalId("gemini"));
+  check("vendorName resolves", vendorName("deepseek") === "DeepSeek", vendorName("deepseek"));
+  check("vendorName falls back", vendorName("nope-vendor") === "nope-vendor");
+  check("every vendor has baseUrl", VENDORS.every((v) => typeof v.baseUrl === "string" && v.baseUrl.length > 0));
+  check("local vendors keyless", VENDORS.filter((v) => v.local === true).every((v) => v.keyless === true));
+  check("quota vendors declared", quotaVendors().length >= 3, String(quotaVendors().length));
+  check("no duplicate vendor ids", new Set(VENDORS.map((v) => v.id)).size === VENDORS.length);
+  check("most vendors have an auth page", VENDORS.filter((v) => typeof v.authUrl === "string" && v.authUrl.startsWith("https://")).length >= 15, String(VENDORS.filter((v) => v.authUrl).length));
+  check("auth pages are https", VENDORS.filter((v) => v.authUrl).every((v) => v.authUrl.startsWith("https://")));
+}
+
+// ---------------------------------------------------------------- discovery
+console.log("== discovery ==");
+{
+  const { vendorFromKey, vendorFromName, discoverCredentials } = await import(lib + "discover.js");
+  check("key shape → openrouter", vendorFromKey("sk-or-v1-" + "a".repeat(40)) === "openrouter");
+  check("key shape → groq", vendorFromKey("gsk_" + "b".repeat(30)) === "groq");
+  check("key shape → google", vendorFromKey("AIza" + "c".repeat(35)) === "google");
+  check("unknown key shape", vendorFromKey("totally-unknown-format-key") === "");
+  check("name → vendor", vendorFromName("DEEPSEEK_API_KEY") === "deepseek");
+  check("alias name → vendor", vendorFromName("KIMI_API_KEY") === "moonshot");
+
+  // A credential file anywhere under a scanned root is found by content.
+  const root = join(dir, "scanroot");
+  const deep = join(root, "some-client", "nested");
+  await mkdir(deep, { recursive: true });
+  await writeFile(join(deep, "auth.json"), JSON.stringify({
+    deepseek: { type: "api", key: "sk-" + "d".repeat(32) },
+    oauthish: { type: "oauth", access: "not-a-key-shape" }
+  }));
+  await writeFile(join(deep, "credentials.txt"), "GROQ_API_KEY=gsk_" + "e".repeat(30) + "\n");
+  const found = await discoverCredentials({ roots: [root] });
+  const ids = found.entries.map((e) => e.id);
+  check("discovers vendor from JSON file", ids.includes("deepseek"), ids.join(","));
+  check("discovers vendor from env-style file", ids.includes("groq"), ids.join(","));
+  check("skips non-key material", !found.entries.some((e) => e.apiKey === "not-a-key-shape"));
+  check("reports scanned count", found.scanned >= 1, String(found.scanned));
+  check("saved providers included", (await discoverCredentials({ roots: [root], saved: [{ id: "openai", baseUrl: "https://api.openai.com/v1", apiKey: "sk-" + "f".repeat(40) }] })).entries.some((e) => e.id === "openai"));
+}
+
+// ---------------------------------------------------------------- web auth
+console.log("== webauth ==");
+{
+  const { extractToken } = await import(lib + "webauth.js");
+  check("token from bare string", extractToken("abc123token") === "abc123token");
+  check("token from query", extractToken("http://127.0.0.1:1/cb?token=xyz") === "xyz");
+  check("token from access_token", extractToken("http://127.0.0.1:1/cb?access_token=at1") === "at1");
+  check("token from fragment", extractToken("http://127.0.0.1:1/cb#token=frag") === "frag");
+  check("empty input", extractToken("") === "");
 }
 
 await rm(dir, { recursive: true, force: true });

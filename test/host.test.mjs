@@ -234,45 +234,69 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
   check("group best_of answered via bridge", r.body?.reply === "OK:deepseek:deepseek-chat" || r.body?.reply === "OK:groq:llama", JSON.stringify(r.body));
 }
 
-// ---------------------------------------------------------------- opencode write
-{
-  const ocConfig = join(home, "oc", "config");
-  const ocData = join(home, "oc", "data");
-  process.env.XDG_CONFIG_HOME = ocConfig;
-  process.env.XDG_DATA_HOME = ocData;
-  await mkdir(ocConfig, { recursive: true });
-  const r = await action("write-opencode", {});
-  check("write-opencode ok", r.status === 200 && r.body?.ok === true, r.text.slice(0, 300));
-  // The plugin writes whichever file OpenCode would merge (jsonc if it already exists).
-  const cfgPath = r.body.files[0];
-  const authPath = r.body.files[1];
-  const cfg = JSON.parse(await readFile(cfgPath, "utf8"));
-  const auth = JSON.parse(await readFile(authPath, "utf8"));
-  check("opencode config written", cfg.provider.freellmapi.options.apiKey === "fla-test-key" && cfg.model.startsWith("freellmapi/"), JSON.stringify(cfg).slice(0, 300));
-  check("opencode auth written", auth.freellmapi.type === "api" && auth.freellmapi.key === "fla-test-key");
-}
 
-// ---------------------------------------------------------------- provider detection
+// ---------------------------------------------------------------- discovery
 {
-  // A client credential store contributes providers like any other source;
-  // OpenCode is not a separate feature.
-  process.env.DEEPSEEK_API_KEY = "sk-detect-deepseek-1234567890";
+  // Universal discovery: environment variables and any credential file under
+  // the scanned roots. No client product is named anywhere.
+  process.env.DEEPSEEK_API_KEY = "sk-" + "a".repeat(32);
   delete process.env.GROQ_API_KEY;
-  const r = await action("detect-providers");
-  check("detect-providers ok", r.status === 200 && r.body?.ok === true, r.text.slice(0, 300));
-  check("detect finds env vendor", (r.body?.providers ?? []).some((p) => p.id === "deepseek" && p.source === "env"), JSON.stringify(r.body?.providers?.map((p) => [p.id, p.source])));
-  check("detect never returns plaintext keys", !/sk-detect-deepseek-1234567890/.test(r.text), r.text.slice(0, 400));
-  check("detect masks keys", (r.body?.providers ?? []).filter((p) => p.hasKey).every((p) => p.keyHint.includes("…")), JSON.stringify(r.body?.providers?.map((p) => p.keyHint)));
-  check("detect reports sources", Array.isArray(r.body?.sources) && r.body.sources.some((s) => s.id === "env"), JSON.stringify(r.body?.sources));
+  const r = await action("discover-providers");
+  check("discover-providers ok", r.status === 200 && r.body?.ok === true, r.text.slice(0, 300));
+  check("discover finds env vendor", (r.body?.providers ?? []).some((p) => p.id === "deepseek" && p.source === "env"), JSON.stringify(r.body?.providers?.map((p) => [p.id, p.source])));
+  check("discover never returns plaintext keys", !new RegExp("a{32}").test(r.text), r.text.slice(0, 400));
+  check("discover masks keys", (r.body?.providers ?? []).filter((p) => p.hasKey).every((p) => p.keyHint.includes("…")), JSON.stringify(r.body?.providers?.map((p) => p.keyHint)));
+  check("discover reports scanned count", typeof r.body?.scanned === "number", String(r.body?.scanned));
 
   const ids = (r.body?.providers ?? []).filter((p) => p.source === "env").map((p) => p.id);
-  const imported = await action("import-detected", { ids });
-  check("import-detected ok", imported.status === 200 && imported.body?.ok === true, imported.text.slice(0, 300));
+  const imported = await action("import-discovered", { ids });
+  check("import-discovered ok", imported.status === 200 && imported.body?.ok === true, imported.text.slice(0, 300));
   const raw = JSON.parse(await readFile(join(home, "state", "dsh-connect-freellmapi", "settings.json"), "utf8"));
-  check("detected provider stored with real key", raw.extraProviders.some((p) => p.id === "deepseek" && p.apiKey === "sk-detect-deepseek-1234567890"), JSON.stringify(raw.extraProviders.map((p) => p.id)));
+  check("discovered provider stored with real key", raw.extraProviders.some((p) => p.id === "deepseek" && p.apiKey === "sk-" + "a".repeat(32)), JSON.stringify(raw.extraProviders.map((p) => p.id)));
   delete process.env.DEEPSEEK_API_KEY;
 }
 
+// ---------------------------------------------------------------- browser sign-in
+{
+  const started = await action("start-signin", { vendor: "deepseek" });
+  check("start-signin ok", started.status === 200 && started.body?.ok === true, started.text.slice(0, 300));
+  check("start-signin returns a session id", typeof started.body?.id === "string" && started.body.id.length > 0);
+  check("start-signin exposes redirect url", typeof started.body?.redirectUrl === "string" && started.body.redirectUrl.startsWith("http://127.0.0.1:"), String(started.body?.redirectUrl));
+
+  const polled = await action("poll-signin", { id: started.body.id });
+  check("poll-signin ok", polled.status === 200 && polled.body?.ok === true, polled.text.slice(0, 200));
+  check("poll-signin not ready yet", polled.body?.ready === false);
+
+  // The user pastes the token instead of waiting for the redirect.
+  const finished = await action("finish-signin", { id: started.body.id, token: "sk-pasted-" + "b".repeat(30) });
+  check("finish-signin ok", finished.status === 200 && finished.body?.ok === true, finished.text.slice(0, 300));
+  const raw = JSON.parse(await readFile(join(home, "state", "dsh-connect-freellmapi", "settings.json"), "utf8"));
+  check("sign-in stored the token", raw.extraProviders.some((p) => p.id === "deepseek" && p.apiKey === "sk-pasted-" + "b".repeat(30)), JSON.stringify(raw.extraProviders.map((p) => [p.id, p.apiKey?.slice(0, 8)])));
+
+  const again = await action("poll-signin", { id: started.body.id });
+  check("sign-in session retired", again.status === 400, again.text.slice(0, 200));
+
+  const bad = await action("start-signin", { vendor: "not-a-vendor" });
+  check("start-signin rejects unknown vendor", bad.status === 400 && bad.body?.ok === false);
+}
+
+// ---------------------------------------------------------------- quota & check-in
+{
+  const quotas = await action("refresh-quotas");
+  check("refresh-quotas ok", quotas.status === 200 && quotas.body?.ok === true, quotas.text.slice(0, 300));
+  check("refresh-quotas returns a map", typeof quotas.body?.quotas === "object", JSON.stringify(quotas.body?.quotas));
+
+  const checkin = await action("run-checkin");
+  check("run-checkin ok", checkin.status === 200 && checkin.body?.ok === true, checkin.text.slice(0, 300));
+  check("run-checkin reports state", Array.isArray(checkin.body?.checkin?.results), JSON.stringify(checkin.body?.checkin));
+
+  const status = await call("/plugins/dsh-connect-freellmapi/status");
+  check("status exposes vendors", Array.isArray(status.body?.vendors) && status.body.vendors.length >= 20, String(status.body?.vendors?.length));
+  check("status flags checkin capability", status.body?.vendors?.every((v) => typeof v.canCheckin === "boolean"));
+  check("status exposes checkin state", status.body?.checkin !== undefined);
+}
+
+// ---------------------------------------------------------------- DB read (with groups + providers)
 // ---------------------------------------------------------------- DB read (with groups + providers)
 {
   const dbDir = join(home, "fl", "server", "data");

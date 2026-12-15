@@ -110,7 +110,7 @@ const snapshot = {
   providers: {
     freellmapi: [{ platform: "deepseek", displayName: "DeepSeek", keys: 2, enabledKeys: 2, statuses: { ok: 2 }, models: 3, enabledModels: 3 }],
     extra: [{ id: "groq", name: "Groq", baseUrl: "https://api.groq.com/openai/v1", enabled: true, models: [], hasApiKey: true, apiKeyMasked: "gsk_…abcd" }],
-    opencode: { authPath: "C:/oc/auth.json", found: true, providers: [{ id: "opencode", type: "api", hasKey: true }], configPath: "C:/oc/opencode.jsonc", configFound: true, model: "freellmapi/auto", configProviders: ["freellmapi"] },
+
     localConnectors: ["quwork", "chatglm"]
   },
   catalog: [
@@ -166,3 +166,4 @@ check("plugin page renders", renderTree(pluginPage({ t })).length > 50);
 
 console.log(`\nRESULT: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
+
