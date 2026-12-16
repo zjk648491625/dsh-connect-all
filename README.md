@@ -9,6 +9,7 @@ One hub for every model vendor already signed in on this machine, inside DeepSee
 It is not an adapter for any one client: desktop apps, CLIs, terminal tools, browser sessions and environment variables are all just sources of "a login that already exists here".
 
 > Package: `@zjk01/dsh-connect-all` (previously `@zjk01/dsh-connect-freellmapi`).
+> Repository: `dsh-connect-all` (previously `dsh-connect-freellmapi`; old GitHub URLs redirect to the new name).
 > The DSH model provider id remains `freellmapi` so existing sessions and model selections keep working.
 
 ## Features

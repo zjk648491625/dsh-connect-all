@@ -9,6 +9,7 @@
 不是某个客户端的适配器：桌面客户端、CLI、终端工具、浏览器会话、环境变量都只是「本机已有登录态」的来源。
 
 > 包名：`@zjk01/dsh-connect-all`（原 `@zjk01/dsh-connect-freellmapi`）。
+> 仓库名：`dsh-connect-all`（原 `dsh-connect-freellmapi`，旧 GitHub 地址会自动重定向到新名）。
 > DSH 模型提供器 id 仍是 `freellmapi`（保持已有会话/模型选择兼容）；设置页名称已改为「连接一切」。
 
 ## 功能
