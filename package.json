@@ -51,6 +51,17 @@
     "openai-compatible",
     "cordis"
   ],
+  "dependencies": {
+    "yaml": "^2.9.1"
+  },
+  "optionalDependencies": {
+    "dsh-model-engine-win32-x64": "8.0.13",
+    "dsh-model-engine-win32-arm64": "8.0.13",
+    "dsh-model-engine-darwin-x64": "8.0.13",
+    "dsh-model-engine-darwin-arm64": "8.0.13",
+    "dsh-model-engine-linux-x64": "8.0.13",
+    "dsh-model-engine-linux-arm64": "8.0.13"
+  },
   "peerDependencies": {
     "@deepseek-ai/cordis": ">=4.0.4 <5.0.0",
     "@deepseek-ai/dsh-llm": ">=0.1.7-rc.1 <0.3.0-0",
