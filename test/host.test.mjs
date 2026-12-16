@@ -209,7 +209,7 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
 {
   const r = await action("ai-import", { text: "DEEPSEEK_API_KEY=sk-1234567890abcdefghijklmnop\nGROQ_API_KEY=gsk_abcdefghijklmnopqrstuvwxyz" });
   check("ai-import ok", r.status === 200 && r.body?.ok === true, r.text.slice(0, 300));
-  check("ai-import rule hits", (r.body?.ruleCount ?? 0) >= 2, JSON.stringify({ rule: r.body?.ruleCount, ai: r.body?.aiCount }));
+  check("ai-import parses deterministically", (r.body?.providers ?? []).length >= 2 && r.body?.aiUsed === false, JSON.stringify({ method: r.body?.method, n: (r.body?.providers ?? []).length }));
   check("ai-import never returns plaintext keys", !/sk-1234567890abcdefghijklmnop|gsk_abcdefghijklmnopqrstuvwxyz/.test(r.text), r.text.slice(0, 400));
   check("ai-import returns a preview token", typeof r.body?.token === "string" && r.body.token.length > 0);
   check("ai-import returns masked previews", (r.body?.providers ?? []).length >= 2 && r.body.providers.every((p) => typeof p.keyHint === "string" && p.keyHint.includes("…")), JSON.stringify(r.body?.providers));
@@ -272,7 +272,11 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
 
 // ---------------------------------------------------------------- browser sign-in
 {
-  const started = await action("start-signin", { vendor: "deepseek" });
+  // A key-only source must refuse the browser flow (that is the point of the guard).
+  const refused = await action("start-signin", { vendor: "deepseek" });
+  check("key-only source refuses web auth", refused.status === 400 && refused.body?.ok === false, refused.text.slice(0, 200));
+  // A device-flow source is the one that may open a browser.
+  const started = await action("start-signin", { vendor: "codex" });
   check("start-signin ok", started.status === 200 && started.body?.ok === true, started.text.slice(0, 300));
   check("start-signin returns a session id", typeof started.body?.id === "string" && started.body.id.length > 0);
   check("start-signin exposes redirect url", typeof started.body?.redirectUrl === "string" && started.body.redirectUrl.startsWith("http://127.0.0.1:"), String(started.body?.redirectUrl));
@@ -285,7 +289,7 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
   const finished = await action("finish-signin", { id: started.body.id, token: "sk-pasted-" + "b".repeat(30) });
   check("finish-signin ok", finished.status === 200 && finished.body?.ok === true, finished.text.slice(0, 300));
   const raw = JSON.parse(await readFile(join(home, "state", "dsh-connect-freellmapi", "settings.json"), "utf8"));
-  check("sign-in stored the token", raw.extraProviders.some((p) => p.id === "deepseek" && p.apiKey === "sk-pasted-" + "b".repeat(30)), JSON.stringify(raw.extraProviders.map((p) => [p.id, p.apiKey?.slice(0, 8)])));
+  check("sign-in stored the token", raw.extraProviders.some((p) => p.id === "codex" && p.apiKey === "sk-pasted-" + "b".repeat(30)), JSON.stringify(raw.extraProviders.map((p) => [p.id, p.apiKey?.slice(0, 8)])));
 
   const again = await action("poll-signin", { id: started.body.id });
   check("sign-in session retired", again.status === 400, again.text.slice(0, 200));
@@ -374,6 +378,8 @@ await rm(home, { recursive: true, force: true });
 
 console.log(`\nRESULT: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
+
+
 
 
 
