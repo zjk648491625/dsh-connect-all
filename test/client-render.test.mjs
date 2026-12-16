@@ -72,7 +72,13 @@ const presetClaude = {
 };
 const entry = {
 	wire: "openai/m1", displayName: "OpenAI · m1", kind: "extra",
-	ownedBy: "openai", contextWindow: 128000, available: true
+	ownedBy: "openai", contextWindow: 128000, available: true,
+	metrics: { free: true, credits: 0, speed: 90, intel: 80, score: 85, calls7: 4, reliability: 100, avgMs: 800, lastAt: Date.now(), metaMatches: 1, sizeLabel: "Frontier" }
+};
+const entryPaid = {
+	wire: "openai/m2", displayName: "OpenAI · m2", kind: "extra",
+	ownedBy: "openai", contextWindow: 128000, available: true,
+	metrics: { free: false, credits: 1.25, speed: 30, intel: 60, score: 55, calls7: 0, metaMatches: 1, sizeLabel: "Large" }
 };
 const status = {
 	ok: true,
@@ -101,14 +107,23 @@ const status = {
 	providers: { extra: [{ id: "openai", name: "OpenAI", baseUrl: "https://api.openai.com/v1", hasApiKey: true, enabled: true, models: ["m1"] }] },
 	vendors: [{ id: "openai", name: "OpenAI", baseUrl: "https://api.openai.com/v1", canQuota: false, canCheckin: false, keyless: false, local: false }],
 	presets: [presetKey, presetOauth, presetClaude],
-	catalog: [entry],
+	catalog: [entry, entryPaid],
 	catalogVisible: [entry],
-	counts: { engine: 0, extra: 1, groups: 0, visible: 1, hidden: 0 },
+	counts: { engine: 0, extra: 2, groups: 0, visible: 1, hidden: 0 },
 	hiddenModelIds: [],
 	groups: [],
+	modelMeta: { fetchedAt: Date.now(), models: 511 },
 	checkin: {
 		at: undefined,
 		auto: true,
+		services: [
+			{ id: "trae", labelZh: "Trae", labelEn: "Trae", how: "local", hintZh: "本机安装并登录 Trae 后自动签到", hintEn: "Auto after signing in to Trae", state: "already", count: 1, local: true, accounts: 0 },
+			{ id: "doubao", labelZh: "豆包", labelEn: "Doubao", how: "local", hintZh: "在豆包电脑版或浏览器登录后自动读取", hintEn: "Sign in to Doubao", state: null, count: 0, local: false, accounts: 1 },
+			{ id: "xiaohuanxiong", labelZh: "商汤小浣熊", labelEn: "SenseTime Raccoon", how: "manual", hintZh: "填入浏览器 Cookie 里的 xhx_token", hintEn: "Paste the xhx_token cookie", state: null, count: 0, local: false, accounts: 0 },
+			{ id: "lobsterai", labelZh: "LobsterAI", labelEn: "LobsterAI", how: "local", hintZh: "在 LobsterAI 客户端登录后自动签到", hintEn: "Auto after signing in to LobsterAI", state: null, count: 0, local: false, accounts: 0 },
+			{ id: "chatglm", labelZh: "智谱清言", labelEn: "Zhipu Qingyan", how: "local", hintZh: "在智谱清言客户端登录后自动签到", hintEn: "Auto after signing in to Zhipu Qingyan", state: null, count: 0, local: true, accounts: 0 },
+			{ id: "quwork", labelZh: "QuWork", labelEn: "QuWork", how: "local", hintZh: "在 QuWork 客户端登录后自动签到", hintEn: "Auto after signing in to QuWork", state: "failed", count: 1, local: false, accounts: 0 }
+		],
 		results: [
 			{ id: "trae", label: "Trae", state: "already", at: new Date().toISOString() },
 			{ id: "codex", label: "Codex", state: "failed", message: "boom", advice: "重新授权即可", at: new Date().toISOString() },
@@ -156,9 +171,13 @@ const status = {
 
 let pollReady = false;
 const responseFor = (payload) => ({ ok: true, status: 200, json: async () => payload });
-globalThis.fetch = async (url) => {
+const requests = [];
+globalThis.fetch = async (url, init) => {
 	const match = String(url).match(/[?&]action=([^&]+)/);
 	const action = match === null ? "" : decodeURIComponent(match[1]);
+	let body;
+	try { body = init?.body ? JSON.parse(init.body) : undefined; } catch { body = undefined; }
+	if (action.length > 0) requests.push({ action, body });
 	if (action === "start-signin") {
 		return responseFor({
 			ok: true, id: "auth-1", authorizeUrl: "https://auth.example/start",
@@ -504,11 +523,81 @@ const clickTab = async (id) => {
 	check("connect dialog closes", findAll(lastTree, (n) => n.props?.role === "dialog").length === 0);
 }
 
+// ------------------------------------------------------------ models tab
+{
+	await clickTab("models");
+	const text = textOf(lastTree);
+	check("models tab shows metric chips", text.includes("倍率 ×0") && text.includes("速度 90") && text.includes("智能 80") && text.includes("评分 85") && text.includes("活跃 4"), text.slice(0, 900));
+	check("models tab shows paid multiplier and metrics", text.includes("倍率 ×1.25") && text.includes("速度 30") && text.includes("评分 55"), text.slice(0, 1400));
+	check("models tab shows catalogue status", text.includes("FreeLLMAPI 公开目录") && text.includes("511"), text.slice(0, 600));
+
+	const quickButtons = findAll(lastTree, (n) => n.type === "button");
+	const speedTop = quickButtons.find((b) => textOf(b) === "速度 Top 10");
+	check("quick pick buttons present", speedTop !== undefined && quickButtons.some((b) => textOf(b) === "机选最优") && quickButtons.some((b) => textOf(b) === "速度最优") && quickButtons.some((b) => textOf(b) === "智能最优"), String(quickButtons.length));
+	let quickError;
+	try { speedTop?.props.onClick(); await render(); } catch (e) { quickError = e; }
+	const rows = () => findAll(lastTree, (n) => n.type === "li" && n.props?.className === "lb-model").map((n) => textOf(n));
+	check("quick speed top marks active and sorts", quickError === undefined && findAll(lastTree, (n) => n.type === "button" && String(n.props?.className ?? "") === "lb-btn lb-btn-primary" && textOf(n) === "速度 Top 10").length === 1 && rows()[0]?.includes("m1") && rows()[1]?.includes("m2"), quickError?.message ?? JSON.stringify(rows().map((r) => r.slice(0, 24))));
+
+	const speedLabel = findAll(lastTree, (n) => n.type === "label" && textOf(n).includes("速度≥"))[0];
+	const speedInput = findAll(speedLabel, (n) => n.type === "input")[0];
+	let filterError;
+	try { speedInput?.props.onChange({ target: { value: "80" } }); await render(); } catch (e) { filterError = e; }
+	check("speed threshold hides slow models", filterError === undefined && rows().length === 1 && rows()[0].includes("m1"), filterError?.message ?? JSON.stringify(rows().length));
+
+	const resetBtn = findAll(lastTree, (n) => n.type === "button" && textOf(n) === "重置筛选")[0];
+	try { resetBtn?.props.onClick(); await render(); } catch { /* ignore */ }
+	check("reset clears filters", rows().length === 2, String(rows().length));
+
+	const freeSelect = findAll(lastTree, (n) => n.type === "select" && findAll(n, (o) => o.type === "option" && textOf(o) === "只看免费").length === 1)[0];
+	try { freeSelect?.props.onChange({ target: { value: "free" } }); await render(); } catch { /* ignore */ }
+	check("free filter keeps only free models", rows().length === 1 && rows()[0].includes("m1"), JSON.stringify(rows().map((r) => r.slice(0, 20))));
+	try { resetBtn?.props.onClick(); await render(); } catch { /* ignore */ }
+
+	const bulkStart = requests.length;
+	let bulkError;
+	try {
+		const paidOff = findAll(lastTree, (n) => n.type === "button" && textOf(n) === "一键取消付费")[0];
+		await paidOff?.props.onClick();
+		await render();
+		await render();
+	} catch (e) { bulkError = e; }
+	const hideReq = requests.slice(bulkStart).find((r) => r.action === "update-settings");
+	check("untick all paid hides non-free models", bulkError === undefined && Array.isArray(hideReq?.body?.hiddenModelIds) && hideReq.body.hiddenModelIds.includes("openai/m2") && !hideReq.body.hiddenModelIds.includes("openai/m1"), bulkError?.message ?? JSON.stringify(hideReq?.body));
+
+	// Final tab bulk buttons: hide the free model first, then "tick all free" unhides it.
+	status.hiddenModelIds = ["openai/m1"];
+	status.catalogVisible = [entryPaid];
+	try {
+		const refreshBtn = findAll(lastTree, (n) => n.type === "button" && textOf(n) === "刷新")[0];
+		await refreshBtn?.props.onClick();
+		await render();
+		await render();
+		const finalTab = findAll(lastTree, (n) => n.type === "button" && textOf(n) === "最终提供")[0];
+		finalTab?.props.onClick();
+		await render();
+		const freeOn = findAll(lastTree, (n) => n.type === "button" && textOf(n) === "一键勾选免费")[0];
+		check("final tab has bulk free button", freeOn !== undefined);
+		const freeStart = requests.length;
+		await freeOn?.props.onClick();
+		await render();
+		await render();
+		const showReq = requests.slice(freeStart).find((r) => r.action === "update-settings");
+		check("tick all free unhides free models", Array.isArray(showReq?.body?.hiddenModelIds) && !showReq.body.hiddenModelIds.includes("openai/m1"), JSON.stringify(showReq?.body));
+	} catch (error) {
+		check("final tab bulk free buttons work", false, error.message);
+	}
+	status.hiddenModelIds = [];
+	status.catalogVisible = [entry];
+}
+
 // ------------------------------------------------------------ check-in tab
 {
 	await clickTab("checkin");
 	const text = textOf(lastTree);
 	check("checkin tab renders results", text.includes("每日签到") && text.includes("今日已签") && text.includes("失败"), text.slice(0, 300));
+	check("checkin tab lists all supported services", text.includes("全部支持的签到服务") && text.includes("商汤小浣熊") && text.includes("豆包") && text.includes("LobsterAI") && text.includes("智谱清言") && text.includes("QuWork"), text.slice(0, 1200));
+	check("service list shows state and how-to hints", text.includes("本机已登录") && text.includes("未检测到登录 / 未配置账号") && text.includes("填入浏览器 Cookie 里的 xhx_token") && text.includes("在 QuWork 客户端登录后自动签到"), text.slice(0, 1800));
 	check("checkin tab shows streak, advice and credits", text.includes("连续 3 天") && text.includes("重新授权即可") && text.includes("+100 积分"), text.slice(0, 700));
 	check("checkin tab shows account cards", text.includes("WPS 灵犀") && text.includes("Qoder 账号") && text.includes("豆包账号") && text.includes("OfficeAce") && text.includes("自定义签到服务"), text.slice(0, 900));
 	check("checkin tab shows configured accounts", text.includes("主号") && text.includes("豆包（Chrome）") && text.includes("华为项目") && text.includes("我的签到"), text.slice(0, 1000));

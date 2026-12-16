@@ -36,13 +36,15 @@ One summary box: connected vendors, checked-in vendors (count + comma-separated 
 
 ### 3. Daily check-in (Check-in tab)
 
-- **Built-in services**: MiniMax Code, WPS Lingxi, Baidu DuMate, AStudio, Huawei CodeArts, SenseTime Raccoon, China Telecom TeleAgent, OfficeAce (Huawei Cloud), Qoder, Trae, Doubao, WorkBuddy (CN) and DIY custom services. All days are Beijing time; Qoder's round opens at 10:00 Beijing.
+- **Built-in services**: MiniMax Code, WPS Lingxi, Baidu DuMate, AStudio, Huawei CodeArts, SenseTime Raccoon, China Telecom TeleAgent, OfficeAce (Huawei Cloud), Qoder, Trae, Doubao, WorkBuddy (CN), LobsterAI, Zhipu Qingyan (ChatGLM), QuWork and DIY custom services. All days are Beijing time; Qoder's round opens at 10:00 Beijing.
+- **All services at a glance**: the top of the Check-in tab lists every supported service (built-in + custom) with today's state, whether this computer is signed in, how many accounts are configured and a usage hint. Services that are not signed in or configured are listed too, with instructions to add them in the cards below.
 - **Multiple accounts**: each account is checked in and reported separately; any success marks the service as done for the day. Local sign-ins and manual accounts participate together (deduplicated).
   - manual credentials for Lingxi, DuMate, AStudio, CodeArts, Raccoon, TeleAgent;
   - Qoder personal access tokens (CN / international);
   - Doubao Cookies (paste, or read from a local browser / Doubao app);
   - OfficeAce: browser sign-in (one account per login, refreshed and written back);
   - WorkBuddy: local vault sign-in + manual tokens (`secrets.json → checkin.manual.buddy`).
+- **Local client auto check-in**: LobsterAI, Zhipu Qingyan and QuWork read the signed-in local client (SQLite / Cookies) and check in automatically; refreshed tokens are cached only in the plugin state directory (never written back to the client), and the cache invalidates itself when the client signs in again.
 - **DIY check-in services**: copy the prompt for the AI, paste the returned JSON definition, then it joins check-in immediately; deletable.
 - **Automatic**: on by default; a random 5–55 minute delay after start, then hourly retry for failures/missing items. Toggleable.
 - **History**: last 400 days stored; streaks and cumulative credits per service; failures carry advice.
@@ -55,6 +57,11 @@ One summary box: connected vendors, checked-in vendors (count + comma-separated 
 - **Free pool**: `free/auto`, `free/smart`, `free/fast` aggregate models with limit/cooldown failover;
 - **Model groups**: `random`, `synthesize`, `best_of`; "AI-generate group" opens a preset config page (purpose, optional name, strategy, max members), then picks from the configured available models and ticks them in the edit form for you to confirm and save;
 - **Quota**: live balance for vendors that expose a quota endpoint.
+- **Model metrics and filters (Models tab)**:
+  - **Metrics**: speed and intelligence come from FreeLLMAPI's public catalogue (`https://api.freellmapi.co/v1/latest`, fetched daily and cached) — `sizeLabel` / `intelligenceRank` / `speedRank` are converted to 0–100 percentiles and matched by platform + model id first, then model id or model tail. Score = stability 50% + speed 25% + intelligence 25% (stability is the bridge success rate over the last 7 days; 50 until calls are recorded). Activity = bridge calls in the last 7 days. Free = free-catalogue proof, exact FreeLLMAPI match, a `free` model-id tag or a WorkBuddy free flag. Credit multiplier appears when a source provides it (0 when free, averaged across sources). Models without metadata simply show no speed/intelligence but keep activity and free information.
+  - **Filters and sorting**: free (all / free only / non-free only), minimum speed / intelligence / score / activity, maximum multiplier; sort by speed, intelligence, score, activity, multiplier or name; Top 10 / Top 20.
+  - **Quick picks**: Speed / Intelligence / Score / Activity Top 10 and Top 20, auto best (score Top 10), fastest (speed ≥ threshold, 80 when left empty), smartest (intelligence ≥ threshold, 80 when left empty), reset filters.
+  - **Bulk actions**: "Tick all free" and "Untick all paid" are available on both the Upstream models and Exposed sub-tabs; unticking paid hides every model not proven free, while model groups and the free pool are left alone.
 
 ### 5. Tab layout
 
@@ -80,6 +87,9 @@ For a local checkout install: the old state directory (`state/dsh-connect-freell
 - `secrets.json` — manual credentials and Qoder / Doubao / OfficeAce / WorkBuddy accounts (0600)
 - `checkin.json` — today's results plus 400 days of history
 - `checkin-custom.json` — DIY check-in definitions
+- `modelmeta.json` — cached FreeLLMAPI public model catalogue (refreshed daily)
+- `model-stats.json` — 14 days of model call statistics (activity / success rate / average latency)
+- `lobsterai-token.json`, `chatglm-token.json` — refreshed LobsterAI / ChatGLM tokens (never written back to the clients)
 - `mgmt.json` — engine management secret (loopback only)
 - `engine/` — engine config and OAuth credential directory
 

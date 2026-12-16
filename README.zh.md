@@ -39,14 +39,16 @@
 参考 dsh-checkin-all 补齐：
 
 - **内置服务**（dsh-model + dsh-checkin-all 实现）：
-  - MiniMax Code、WPS 灵犀、百度 DuMate、AStudio、华为 CodeArts、商汤小浣熊、天翼 TeleAgent、OfficeAce（华为云）、Qoder、Trae、豆包、WorkBuddy（国内版，有每日领取）、DIY 自定义服务。
+  - MiniMax Code、WPS 灵犀、百度 DuMate、AStudio、华为 CodeArts、商汤小浣熊、天翼 TeleAgent、OfficeAce（华为云）、Qoder、Trae、豆包、WorkBuddy（国内版，有每日领取）、LobsterAI、智谱清言（ChatGLM）、QuWork、DIY 自定义服务。
   - 全部按**北京时间**算「今天」；Qoder 每天 10:00 开新一轮。
+- **全部服务一览**：签到页顶部列出所有支持的签到服务（内置 + 自定义），逐项显示今日状态、本机是否已登录、已配置账号数以及用法提示；未登录或未配置的服务也会列在这里，按提示在下方对应卡片补上即可（此前小浣熊、豆包等只在下方卡片出现、不在服务清单里，现在全部列出）。
 - **多账号**：同一个服务可多个账号，逐个签、分别汇报；任一账号签到成功即记为今天已签；本机登录与手动账号一起参与（同一令牌/账号去重）。
   - 手动凭据：灵犀 `wps_sid`、DuMate Cookie、AStudio token、CodeArts AK/SK、小浣熊 `xhx_token`、TeleAgent `x-token` 等；
   - Qoder：个人访问令牌（PAT，国内/国际）；
   - 豆包：粘贴 Cookie，或「从本机浏览器读取」；
   - OfficeAce：浏览器登录一次加一个账号（自动续期并写回）；
   - WorkBuddy：本机 vault 登录 + 手动 token（`secrets.json` 的 `checkin.manual.buddy`）。
+- **本机客户端登录自动签到**：LobsterAI、智谱清言、QuWork 读取本机客户端登录态（SQLite / Cookies）后自动签到；刷新后的令牌只缓存在插件状态目录（不写回客户端数据库），客户端重新登录后缓存自动失效。
 - **自定义签到服务**：复制提示词让 AI 查接口 → 粘贴 JSON 定义 → 立即参与签到；支持删除。
 - **自动签到**：默认开启；启动后随机延后（5–55 分钟）执行，之后每小时检查：失败的重试、当天还没签的补签；可随时关闭。
 - **历史与提示**：记录最近 400 天每天的签到结果，计算每个服务的**连续天数**与**累计积分**；失败结果附带处理建议。
@@ -60,6 +62,11 @@
 - **免费池**：`free/auto`、`free/smart`、`free/fast` 三个聚合模型，只用免费额度，限流/用完自动换；
 - **模型组**：`random`（随机 + 故障转移）、`synthesize`（多模型整合）、`best_of`（多模型择优）；「AI 生成模型组」先用预设配置页收集用途 / 组名 / 策略 / 最多成员数，再用已配置可用的模型挑选并自动勾选，结果填入编辑表单确认后保存；
 - **额度查询**：对声明了配额接口的厂商实时读取余额。
+- **模型指标与筛选（「模型」页）**：
+  - **指标**：速度、智能来自 FreeLLMAPI 公开目录（`https://api.freellmapi.co/v1/latest`，每日拉取并缓存），按目录里的 `sizeLabel` / `intelligenceRank` / `speedRank` 换算成 0–100 百分位，按「平台 + 模型 id」精确匹配，其次按模型 id 或模型尾名匹配；评分 = 稳定 50% + 速度 25% + 智能 25%（稳定 = 本插件桥接近 7 天调用成功率，无调用记录时按 50 计）；活跃度 = 近 7 天本插件调用次数；免费 = 免费目录证明、FreeLLMAPI 目录精确匹配、模型 id 含 `free` 或 WorkBuddy 免费标记；积分消耗倍率有来源才显示（免费显示 0，多个来源取平均）。无对应元数据的模型指标显示为空，仍可看活跃度与免费信息。
+  - **筛选与排序**：免费（全部 / 只看免费 / 只看非免费）、速度 / 智能 / 评分 / 活跃度下限、倍率上限；排序（速度、智能、评分、活跃度、倍率、名称）与 Top 10 / Top 20。
+  - **快捷选择**：速度 / 智能 / 评分 / 活跃度 Top 10 与 Top 20、机选最优（按评分取 Top 10）、速度最优（速度 ≥ 阈值，阈值留空时默认 80）、智能最优（智能 ≥ 阈值，默认 80）、重置筛选。
+  - **批量操作**：「一键勾选免费」与「一键取消付费」在「上游模型」和「最终提供」两页都可用；取消付费会把所有未确认免费的模型取消勾选（隐藏），模型组和免费池不受影响。
 
 ### 5. 标签页结构
 
@@ -85,6 +92,9 @@ dsh plugin --profile desktop add @zjk01/dsh-connect-all
 - `secrets.json` — 手动凭据、Qoder/Doubao/OfficeAce/WorkBuddy 账号（0600）
 - `checkin.json` — 当日结果与历史（保留 400 天）
 - `checkin-custom.json` — 自定义签到服务定义
+- `modelmeta.json` — FreeLLMAPI 公开模型目录缓存（每日刷新）
+- `model-stats.json` — 近 14 天的模型调用统计（活跃度 / 成功率 / 平均耗时）
+- `lobsterai-token.json`、`chatglm-token.json` — LobsterAI / 智谱清言刷新后的令牌缓存（不写回客户端）
 - `mgmt.json` — 内置引擎管理密钥（只用于本机回环）
 - `engine/` — 引擎配置与 OAuth 凭据目录
 

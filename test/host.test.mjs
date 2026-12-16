@@ -19,6 +19,9 @@ process.env.DSH_HOME = home;
 process.env.DSH_CONNECT_LOCAL_HOME = join(home, "localhome");
 process.env.DSH_CONNECT_LOCAL_NO_COMMANDS = "1";
 process.env.DSH_CONNECT_LOCAL_NO_BROWSERS = "1";
+// Model metadata is fetched from the public FreeLLMAPI catalogue in production;
+// tests turn it off by default and point it at the fake upstream when needed.
+process.env.DSH_CONNECT_META_URL = "off";
 
 const { prepare } = await import("./prepare.mjs");
 const copy = await prepare();
@@ -95,9 +98,21 @@ const upstream = createServer(async (req, res) => {
     res.end(JSON.stringify({ object: "list", data: [
       { id: "auto", object: "model", name: "Auto", owned_by: "freellmapi", context_window: 128000 },
       { id: "auto:fast", object: "model", name: "Fast", owned_by: "freellmapi" },
-      { id: "openai/m1", object: "model", name: "DeepSeek Chat", owned_by: "freellmapi", context_window: 128000 },
-      { id: "openai/m2", object: "model", name: "Llama", owned_by: "freellmapi" }
+      { id: "m1", object: "model", name: "DeepSeek Chat", owned_by: "freellmapi", context_window: 128000 },
+      { id: "m2", object: "model", name: "Llama", owned_by: "freellmapi" }
     ] }));
+    return;
+  }
+  if (req.method === "GET" && req.url.startsWith("/v1/latest")) {
+    res.setHeader("content-type", "application/json");
+    res.end(JSON.stringify({
+      version: "test",
+      generatedAt: "2026-12-16T00:00:00.000Z",
+      models: [
+        { platform: "openai", modelId: "m1", displayName: "DeepSeek Chat", sizeLabel: "Frontier", intelligenceRank: 5, speedRank: 1 },
+        { platform: "openai", modelId: "m2", displayName: "Llama", sizeLabel: "Small", intelligenceRank: 50, speedRank: 10 }
+      ]
+    }));
     return;
   }
   if (req.method === "POST" && req.url.startsWith("/v1/chat/completions")) {
@@ -276,6 +291,31 @@ const action = (name, payload) => call(`/plugins/dsh-connect-all/action?action=$
   check("ai-generate-group works without a purpose", bad.status === 200 && bad.body?.ok === true && Array.isArray(bad.body?.group?.models), bad.text.slice(0, 300));
 }
 
+// ---------------------------------------------------------------- model metrics
+{
+  process.env.DSH_CONNECT_META_URL = `${upstreamBase}/v1/latest`;
+  const r = await action("refresh-models");
+  check("refresh-models ok", r.status === 200 && r.body?.ok === true, r.text.slice(0, 300));
+  const st = await call("/plugins/dsh-connect-all/status");
+  check("status reports model metadata source", st.body?.modelMeta?.models === 2 && typeof st.body.modelMeta.fetchedAt === "number", JSON.stringify(st.body?.modelMeta));
+  const m1 = (st.body?.catalog ?? []).find((e) => e.wire === "openai/m1");
+  const m2 = (st.body?.catalog ?? []).find((e) => e.wire === "openai/m2");
+  check("metrics attach to catalog entries", typeof m1?.metrics === "object" && typeof m2?.metrics === "object", JSON.stringify(m1));
+  check("intelligence and speed come from the catalogue", (m1?.metrics?.intel ?? 0) > (m2?.metrics?.intel ?? 0) && (m1?.metrics?.speed ?? 0) > (m2?.metrics?.speed ?? 0), JSON.stringify({ m1: m1?.metrics, m2: m2?.metrics }));
+  check("score is 0..100", typeof m1?.metrics?.score === "number" && m1.metrics.score >= 0 && m1.metrics.score <= 100, String(m1?.metrics?.score));
+  check("exact free-catalogue match marks free with credits 0", m1?.metrics?.free === true && m1?.metrics?.credits === 0, JSON.stringify(m1?.metrics));
+  const before = m1?.metrics?.calls7 ?? 0;
+  const probe = await action("test-model", { model: "openai/m1" });
+  check("test-model after metrics ok", probe.status === 200 && probe.body?.ok === true, probe.text.slice(0, 200));
+  const st2 = await call("/plugins/dsh-connect-all/status");
+  const m1b = (st2.body?.catalog ?? []).find((e) => e.wire === "openai/m1");
+  check("bridge calls recorded as activity", (m1b?.metrics?.calls7 ?? 0) > before, JSON.stringify({ before, after: m1b?.metrics }));
+  check("bridge success rate reported", m1b?.metrics?.reliability === 100, JSON.stringify(m1b?.metrics));
+  const group = (st2.body?.catalog ?? []).find((e) => e.wire === "coding");
+  check("group metrics aggregate members", (group?.metrics?.members ?? 0) >= 1 && typeof group?.metrics?.score === "number", JSON.stringify(group?.metrics));
+  process.env.DSH_CONNECT_META_URL = "off";
+}
+
 
 // ---------------------------------------------------------------- discovery
 {
@@ -406,6 +446,11 @@ const action = (name, payload) => call(`/plugins/dsh-connect-all/action?action=$
   check("checkin-import-custom ok", imp.status === 200 && imp.body?.ok === true, imp.text.slice(0, 300));
   const s4 = await call("/plugins/dsh-connect-all/status");
   check("status lists custom service and prompt", (s4.body?.checkin?.custom ?? []).some((c) => c.id === "my_site") && typeof s4.body?.checkin?.prompt === "string" && s4.body.checkin.prompt.length > 0, JSON.stringify(s4.body?.checkin?.custom));
+  const services = s4.body?.checkin?.services ?? [];
+  check("checkin services list every built-in", services.length >= 15 && ["trae", "doubao", "xiaohuanxiong", "lobsterai", "chatglm", "quwork"].every((id) => services.some((s) => s.id === id)), JSON.stringify(services.map((s) => s.id)));
+  check("checkin services carry state, how-to and availability", services.every((s) => typeof s.labelZh === "string" && typeof s.hintZh === "string" && typeof s.how === "string" && typeof s.local === "boolean" && typeof s.accounts === "number" && "state" in s), JSON.stringify(services[0]));
+  check("service list counts configured accounts", (services.find((s) => s.id === "lingxi")?.accounts ?? 0) === 1 && (services.find((s) => s.id === "doubao")?.accounts ?? 0) === 1, JSON.stringify({ lingxi: services.find((s) => s.id === "lingxi"), doubao: services.find((s) => s.id === "doubao") }));
+  check("custom services are listed too", services.some((s) => s.id === "my_site" && s.custom === true), JSON.stringify(services.filter((s) => s.custom === true)));
   const del = await action("checkin-delete-custom", { id: "my_site" });
   check("checkin-delete-custom ok", del.status === 200 && del.body?.ok === true, del.text.slice(0, 200));
   const lingxiId = lingxi?.accounts?.[0]?.id;
@@ -447,10 +492,6 @@ await rm(home, { recursive: true, force: true });
 
 console.log(`\nRESULT: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
-
-
-
-
 
 
 
