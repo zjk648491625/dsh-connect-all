@@ -43,10 +43,14 @@ const React = {
 		};
 		return [store.hooks[i], set];
 	},
-	useEffect(fn) {
+	useEffect(fn, deps) {
 		const store = activeStore;
 		const i = store.hookIndex++;
-		if (!store.effects[i]) store.effects[i] = { fn, ran: false };
+		const prev = store.effects[i];
+		const sameDeps = prev !== undefined && (deps === undefined || prev.deps === undefined
+			|| (deps.length === prev.deps.length && deps.every((d, j) => Object.is(d, prev.deps[j]))));
+		if (prev === undefined) store.effects[i] = { fn, deps, changed: true };
+		else if (!sameDeps) store.effects[i] = { fn, deps, changed: true, cleanup: prev.cleanup };
 	}
 };
 
@@ -59,7 +63,7 @@ const presetKey = {
 const presetOauth = {
 	id: "codex", name: "Codex", url: "https://example.invalid/signin",
 	note: "web sign-in", noteEn: "web sign-in", keyless: false, login: "device",
-	tier: "paid", kind: "engine", webAuth: true, risky: false
+	tier: "paid", kind: "engine", engineProvider: "codex", webAuth: true, risky: false
 };
 const entry = {
 	wire: "openai/m1", displayName: "OpenAI · m1", kind: "extra",
@@ -97,13 +101,59 @@ const status = {
 	counts: { engine: 0, extra: 1, groups: 0, visible: 1, hidden: 0 },
 	hiddenModelIds: [],
 	groups: [],
-	checkin: { at: undefined, results: [], auto: true },
+	checkin: {
+		at: undefined,
+		results: [
+			{ id: "trae", label: "Trae", state: "already", at: new Date().toISOString() },
+			{ id: "codex", label: "Codex", state: "failed", message: "boom", at: new Date().toISOString() }
+		],
+		auto: true
+	},
+	local: [
+		{
+			id: "openai", name: "OpenAI", preset: true, loggedIn: false, channels: [], detail: "本机未检测到登录"
+		},
+		{
+			id: "codex", name: "Codex", preset: true, loggedIn: true,
+			channels: [{ channel: "engine", label: "内置引擎", state: "logged-in", detail: "acct@example.com" }],
+			detail: "acct@example.com"
+		},
+		{
+			id: "workbuddy", name: "WorkBuddy", preset: false, loggedIn: true,
+			channels: [{ channel: "client", label: "桌面客户端", state: "logged-in", detail: "WorkBuddy 账号" }],
+			detail: "WorkBuddy 账号"
+		},
+		{
+			id: "trae", name: "Trae", preset: false, loggedIn: true,
+			channels: [{ channel: "client", label: "桌面客户端", state: "logged-in", detail: "Trae CN" }],
+			detail: "Trae CN"
+		}
+	],
 	freePool: { tiers: { auto: [], smart: [], fast: [] }, models: [] },
 	freePoolCooldowns: [],
-	engine: { running: false, installed: "8.0.13", baseUrl: "http://127.0.0.1:8317", models: 0, log: [], canStart: true }
+	engine: { running: true, installed: "8.0.13", baseUrl: "http://127.0.0.1:8317", models: 1, log: [], canStart: true, management: true }
 };
 
-globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => structuredClone(status) });
+let pollReady = false;
+const responseFor = (payload) => ({ ok: true, status: 200, json: async () => payload });
+globalThis.fetch = async (url) => {
+	const match = String(url).match(/[?&]action=([^&]+)/);
+	const action = match === null ? "" : decodeURIComponent(match[1]);
+	if (action === "start-signin") {
+		return responseFor({
+			ok: true, id: "auth-1", authorizeUrl: "https://auth.example/start",
+			flow: "device", userCode: "ABCD-1234", engine: true
+		});
+	}
+	if (action === "poll-signin") return responseFor({ ok: true, ready: pollReady });
+	if (action === "finish-signin") return responseFor({ ok: true });
+	if (action === "detect-local") return responseFor({ ok: true, local: [], all: status.local });
+	if (action.length > 0) return responseFor({ ok: true });
+	return responseFor(structuredClone(status));
+};
+// The poll effect arms an interval; keep the test process from waiting on it.
+globalThis.setInterval = () => 0;
+globalThis.clearInterval = () => {};
 
 // ------------------------------------------------------------ mock context
 const captured = { slots: new Map(), effects: [], dicts: {}, events: new Set() };
@@ -222,10 +272,15 @@ async function settle(rootComponent, props) {
 		let ran = false;
 		for (const store of stores.values()) {
 			for (const slot of store.effects) {
-				if (slot !== undefined && !slot.ran) {
+				if (slot !== undefined && (slot.changed === true || !slot.ran)) {
+					if (typeof slot.cleanup === "function") {
+						try { slot.cleanup(); } catch { /* ignore */ }
+					}
 					slot.ran = true;
+					slot.changed = false;
 					ran = true;
-					slot.fn();
+					const cleanup = slot.fn();
+					slot.cleanup = typeof cleanup === "function" ? cleanup : undefined;
 				}
 			}
 		}
@@ -298,6 +353,89 @@ for (let idx = 0; idx < tabIds.length; idx += 1) {
 		await render();
 	} catch (err) { typeError = err; }
 	check("typing in the bulk import box works", typeError === undefined, typeError?.message);
+}
+
+// ------------------------------------------------- overview (vendor perspective)
+const textOf = (node) => {
+	if (node === null || node === undefined) return "";
+	if (typeof node === "string" || typeof node === "number") return String(node);
+	if (Array.isArray(node)) return node.map(textOf).join("");
+	if (typeof node === "object") return textOf(node.children);
+	return "";
+};
+const clickTab = async (id) => {
+	tabButtons()[tabIds.indexOf(id)]?.props?.onClick();
+	await render();
+};
+
+{
+	await clickTab("overview");
+	const text = textOf(lastTree);
+	check("overview lists locally signed-in vendors", text.includes("Codex") && text.includes("Trae") && text.includes("WorkBuddy"), text.slice(0, 300));
+	check("overview marks check-in results", text.includes("今日已签到") && text.includes("签到失败"), text.slice(0, 400));
+	// Clicking a row jumps to the providers tab and opens that vendor's dialog.
+	const traeRow = findAll(lastTree, (n) => n.type === "div" && String(n.props?.className ?? "").includes("lb-row-click") && textOf(n).includes("Trae"))[0];
+	check("overview row for Trae exists", traeRow !== undefined);
+	let jumpError;
+	try {
+		if (traeRow === undefined) throw new Error("row not found");
+		traeRow.props.onClick();
+		await render();
+		await render();
+	} catch (error) { jumpError = error; }
+	const providersSelected = tabButtons().find((b) => textOf(b) === "厂商")?.props?.["aria-selected"];
+	check("overview row switches to the providers tab", jumpError === undefined && providersSelected === "true", jumpError?.message ?? String(providersSelected));
+	const modal = findAll(lastTree, (n) => n.type === "div" && n.props?.role === "dialog")[0];
+	check("provider dialog opened for Trae", modal !== undefined && textOf(modal).includes("接入：Trae"), textOf(modal ?? {}).slice(0, 200));
+	check("dialog shows local sign-in channels and status", modal !== undefined && textOf(modal).includes("Trae CN") && textOf(modal).includes("本机登录状态"), textOf(modal ?? {}).slice(0, 300));
+	const closeBtn = findAll(modal, (n) => n.type === "button").find((b) => textOf(b) === "关闭");
+	check("dialog has a close button", closeBtn !== undefined);
+	try { closeBtn?.props.onClick(); await render(); } catch (error) { check("dialog closes without throwing", false, error.message); }
+	check("dialog closes", findAll(lastTree, (n) => n.props?.role === "dialog").length === 0);
+}
+
+// --------------------------------------- providers: batch detection & connect dialog
+{
+	await clickTab("providers");
+	const checkboxes = findAll(lastTree, (n) => n.type === "input" && n.props?.type === "checkbox");
+	check("providers tab renders batch selection checkboxes", checkboxes.length >= status.presets.length, String(checkboxes.length));
+	check("batch selection has a detect button", findAll(lastTree, (n) => n.type === "button" && textOf(n).includes("批量检测所选")).length === 1);
+	check("local tools card lists non-catalogue sign-ins", textOf(lastTree).includes("本机登录的接入方") && textOf(lastTree).includes("Trae CN"));
+
+	const codexRow = findAll(lastTree, (n) => n.type === "li" && n.props?.className === "lb-picker-row" && textOf(n).includes("Codex"))[0];
+	check("preset row exists for Codex", codexRow !== undefined);
+	const connectBtn = findAll(codexRow, (n) => n.type === "button").find((b) => textOf(b) === "接入");
+	check("preset row has a connect button", connectBtn !== undefined);
+	let modalError;
+	try {
+		connectBtn?.props.onClick();
+		await render();
+	} catch (error) { modalError = error; }
+	check("connect dialog opens without errors", modalError === undefined, modalError?.message);
+	const modalText = textOf(findAll(lastTree, (n) => n.props?.role === "dialog")[0] ?? {});
+	check("codex dialog shows its engine sign-in status", modalText.includes("acct@example.com"), modalText.slice(0, 300));
+	check("browser sign-in dialog does not show the API key form", !modalText.includes("填写 API key"), modalText.slice(0, 300));
+
+	const startBtn = findAll(lastTree, (n) => n.type === "button").find((b) => textOf(b) === "开始授权");
+	check("start authorisation button present", startBtn !== undefined);
+	let authError;
+	try {
+		await startBtn?.props.onClick();
+		await render();
+		await render();
+	} catch (error) { authError = error; }
+	check("starting authorisation does not throw", authError === undefined, authError?.message);
+	const afterAuth = textOf(findAll(lastTree, (n) => n.props?.role === "dialog")[0] ?? {});
+	check("auth dialog shows the link and open/copy buttons", afterAuth.includes("https://auth.example/start") && afterAuth.includes("打开授权页") && afterAuth.includes("复制链接"), afterAuth.slice(0, 500));
+	check("device flow shows the device code", afterAuth.includes("ABCD-1234"), afterAuth.slice(0, 500));
+	check("auth dialog waits for authorisation", afterAuth.includes("等待授权中"), afterAuth.slice(0, 600));
+	const copyBtn = findAll(lastTree, (n) => n.type === "button").find((b) => textOf(b) === "复制链接");
+	let copyError;
+	try { await copyBtn?.props.onClick(); await render(); } catch (error) { copyError = error; }
+	check("copy link handles a missing clipboard", copyError === undefined, copyError?.message);
+	const closeBtn = findAll(lastTree, (n) => n.type === "button").find((b) => textOf(b) === "关闭");
+	try { closeBtn?.props.onClick(); await render(); } catch { /* ignore */ }
+	check("connect dialog closes", findAll(lastTree, (n) => n.props?.role === "dialog").length === 0);
 }
 
 // ------------------------------------------------------------ duplicate locale guard

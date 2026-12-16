@@ -14,6 +14,11 @@ const check = (name, cond, detail) => {
 
 const home = await mkdtemp(join(tmpdir(), "flapi-host-"));
 process.env.DSH_HOME = home;
+// Local detection must not read the machine running the tests: point it at an
+// empty home and skip PATH scanning / browser cookie databases.
+process.env.DSH_CONNECT_LOCAL_HOME = join(home, "localhome");
+process.env.DSH_CONNECT_LOCAL_NO_COMMANDS = "1";
+process.env.DSH_CONNECT_LOCAL_NO_BROWSERS = "1";
 
 const { prepare } = await import("./prepare.mjs");
 const copy = await prepare();
@@ -270,32 +275,37 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
   delete process.env.DEEPSEEK_API_KEY;
 }
 
-// ---------------------------------------------------------------- browser sign-in
+// ---------------------------------------------------------------- engine sign-in
 {
   // A key-only source must refuse the browser flow (that is the point of the guard).
   const refused = await action("start-signin", { vendor: "deepseek" });
   check("key-only source refuses web auth", refused.status === 400 && refused.body?.ok === false, refused.text.slice(0, 200));
-  // A device-flow source is the one that may open a browser.
+  // OAuth / subscription sources are driven by the bundled engine. In this
+  // sandbox the engine binary is absent, so the refusal must be explicit
+  // instead of pretending to open a browser page.
   const started = await action("start-signin", { vendor: "codex" });
-  check("start-signin ok", started.status === 200 && started.body?.ok === true, started.text.slice(0, 300));
-  check("start-signin returns a session id", typeof started.body?.id === "string" && started.body.id.length > 0);
-  check("start-signin exposes redirect url", typeof started.body?.redirectUrl === "string" && started.body.redirectUrl.startsWith("http://127.0.0.1:"), String(started.body?.redirectUrl));
-
-  const polled = await action("poll-signin", { id: started.body.id });
-  check("poll-signin ok", polled.status === 200 && polled.body?.ok === true, polled.text.slice(0, 200));
-  check("poll-signin not ready yet", polled.body?.ready === false);
-
-  // The user pastes the token instead of waiting for the redirect.
-  const finished = await action("finish-signin", { id: started.body.id, token: "sk-pasted-" + "b".repeat(30) });
-  check("finish-signin ok", finished.status === 200 && finished.body?.ok === true, finished.text.slice(0, 300));
-  const raw = JSON.parse(await readFile(join(home, "state", "dsh-connect-freellmapi", "settings.json"), "utf8"));
-  check("sign-in stored the token", raw.extraProviders.some((p) => p.id === "codex" && p.apiKey === "sk-pasted-" + "b".repeat(30)), JSON.stringify(raw.extraProviders.map((p) => [p.id, p.apiKey?.slice(0, 8)])));
-
-  const again = await action("poll-signin", { id: started.body.id });
-  check("sign-in session retired", again.status === 400, again.text.slice(0, 200));
-
+  check("engine source reports the engine is not running", started.status === 400 && /引擎/.test(String(started.body?.error ?? started.text)), started.text.slice(0, 300));
   const bad = await action("start-signin", { vendor: "not-a-vendor" });
   check("start-signin rejects unknown vendor", bad.status === 400 && bad.body?.ok === false);
+  const missing = await action("poll-signin", { id: "no-such-session" });
+  check("poll-signin rejects unknown session", missing.status === 400 && missing.body?.ok === false);
+  const noCallback = await action("engine-callback", { id: "no-such-session", redirectUrl: "http://127.0.0.1/x" });
+  check("engine-callback rejects unknown session", noCallback.status === 400 && noCallback.body?.ok === false);
+}
+
+// ---------------------------------------------------------------- local detection
+{
+  const detected = await action("detect-local");
+  check("detect-local ok", detected.status === 200 && detected.body?.ok === true, detected.text.slice(0, 300));
+  check("detect-local returns a list", Array.isArray(detected.body?.local), JSON.stringify(detected.body).slice(0, 160));
+  const empty = await action("detect-local", { ids: ["trae", "qoder", "doubao"] });
+  check("detect-local accepts a selected batch", empty.status === 200 && Array.isArray(empty.body?.local), empty.text.slice(0, 200));
+  check("detect-local only returns the requested ids", (empty.body?.local ?? []).every((entry) => ["trae", "qoder", "doubao"].includes(entry.id)), JSON.stringify(empty.body?.local?.map((e) => e.id)));
+  const status = await call("/plugins/dsh-connect-freellmapi/status");
+  check("status exposes local detection", Array.isArray(status.body?.local), JSON.stringify(status.body?.local).slice(0, 160));
+  check("status reports engine management state", typeof status.body?.engine?.management === "boolean", JSON.stringify(status.body?.engine));
+  const presetCodex = (status.body?.presets ?? []).find((p) => p.id === "codex");
+  check("engine presets carry the engine provider id", presetCodex?.engineProvider === "codex", JSON.stringify(presetCodex));
 }
 
 // ---------------------------------------------------------------- quota & check-in
