@@ -73,12 +73,18 @@ const presetClaude = {
 const entry = {
 	wire: "openai/m1", displayName: "OpenAI · m1", kind: "extra",
 	ownedBy: "openai", contextWindow: 128000, available: true,
+	thinking: { levels: ["off", "low", "medium", "high"], default: "high" },
 	metrics: { free: true, credits: 0, speed: 90, intel: 80, score: 85, calls7: 4, reliability: 100, avgMs: 800, lastAt: Date.now(), metaMatches: 1, sizeLabel: "Frontier" }
 };
 const entryPaid = {
 	wire: "openai/m2", displayName: "OpenAI · m2", kind: "extra",
 	ownedBy: "openai", contextWindow: 128000, available: true,
 	metrics: { free: false, credits: 1.25, speed: 30, intel: 60, score: 55, calls7: 0, metaMatches: 1, sizeLabel: "Large" }
+};
+const entryGroup = {
+	wire: "g1", displayName: "g1", kind: "group", ownedBy: "local-group",
+	strategy: "random", available: true,
+	thinking: { levels: ["off", "low", "medium", "high"], default: "high" }
 };
 const status = {
 	ok: true,
@@ -94,6 +100,7 @@ const status = {
 		apiKeyMasked: "",
 		hiddenModelIds: [],
 		groups: [],
+		thinking: { "openai/m1": { levels: ["off", "low", "medium", "high"], default: "high" } },
 		judgeModel: "",
 		synthPrompt: "",
 		checkin: { onStart: true, everyHours: 24 },
@@ -107,11 +114,11 @@ const status = {
 	providers: { extra: [{ id: "openai", name: "OpenAI", baseUrl: "https://api.openai.com/v1", hasApiKey: true, enabled: true, models: ["m1"] }] },
 	vendors: [{ id: "openai", name: "OpenAI", baseUrl: "https://api.openai.com/v1", canQuota: false, canCheckin: false, keyless: false, local: false }],
 	presets: [presetKey, presetOauth, presetClaude],
-	catalog: [entry, entryPaid],
+	catalog: [entry, entryPaid, entryGroup],
 	catalogVisible: [entry],
-	counts: { engine: 0, extra: 2, groups: 0, visible: 1, hidden: 0 },
+	counts: { engine: 0, extra: 2, groups: 1, visible: 1, hidden: 0 },
 	hiddenModelIds: [],
-	groups: [],
+	groups: [{ name: "g1", description: "组", strategy: "random", models: ["openai/m1"], enabled: true, thinking: { levels: ["off", "low", "medium", "high"], default: "high" } }],
 	modelMeta: { fetchedAt: Date.now(), models: 511 },
 	checkin: {
 		at: undefined,
@@ -587,8 +594,85 @@ const clickTab = async (id) => {
 	} catch (error) {
 		check("final tab bulk free buttons work", false, error.message);
 	}
+
+	// Thinking-effort controls on the upstream tab.
+	status.catalogVisible = [entry, entryPaid, entryGroup];
+	status.hiddenModelIds = [];
+	try {
+		const refresh = findAll(lastTree, (n) => n.type === "button" && textOf(n) === "刷新")[0];
+		await refresh?.props.onClick();
+		await render();
+		await render();
+		const upstreamTab = findAll(lastTree, (n) => n.type === "button" && textOf(n) === "上游模型")[0];
+		upstreamTab?.props.onClick();
+		await render();
+	} catch { /* ignore */ }
+	const thinkSelects = findAll(lastTree, (n) => n.type === "select" && String(n.props?.className ?? "").includes("lb-thinking"));
+	check("model rows have a thinking select", thinkSelects.length === 2, String(thinkSelects.length));
+	const m1Select = thinkSelects.find((s) => s.props?.value === "high");
+	check("configured model shows its thinking default", m1Select !== undefined && findAll(m1Select, (o) => o.type === "option").some((o) => textOf(o).includes("Low · 基础档")), JSON.stringify(thinkSelects.map((s) => s.props?.value)));
+	check("unconfigured model shows not offered", thinkSelects.some((s) => s.props?.value === ""));
+	const thinkStart = requests.length;
+	let thinkError;
+	try {
+		m1Select?.props.onChange({ target: { value: "medium" } });
+		await render();
+		await render();
+	} catch (error) { thinkError = error; }
+	const thinkReq = requests.slice(thinkStart).find((r) => r.action === "update-settings");
+	check("changing thinking default sends base levels", thinkError === undefined && JSON.stringify(thinkReq?.body?.thinking?.["openai/m1"]) === JSON.stringify({ levels: ["off", "low", "medium", "high"], default: "medium" }) && thinkReq?.body?.thinking?.["openai/m2"] === undefined, thinkError?.message ?? JSON.stringify(thinkReq?.body));
+
+	const onStart = requests.length;
+	let thinkBulkError;
+	try {
+		const onBtn = findAll(lastTree, (n) => n.type === "button" && textOf(n) === "全部开启思考（基础档）")[0];
+		await onBtn?.props.onClick();
+		await render();
+		await render();
+	} catch (error) { thinkBulkError = error; }
+	const onReq = requests.slice(onStart).find((r) => r.action === "update-settings");
+	check("bulk thinking on sets base levels on every model", thinkBulkError === undefined && onReq?.body?.thinking?.["openai/m2"]?.levels?.length === 4 && onReq?.body?.thinking?.["openai/m1"]?.levels?.length === 4 && onReq?.body?.thinking?.["openai/m1"]?.default === undefined, thinkBulkError?.message ?? JSON.stringify(onReq?.body));
+	const offStart = requests.length;
+	try {
+		const offBtn = findAll(lastTree, (n) => n.type === "button" && textOf(n) === "全部关闭思考")[0];
+		await offBtn?.props.onClick();
+		await render();
+		await render();
+	} catch { /* ignore */ }
+	const offReq = requests.slice(offStart).find((r) => r.action === "update-settings");
+	check("bulk thinking off clears model configs", offReq !== undefined && Object.keys(offReq?.body?.thinking ?? {}).length === 0, JSON.stringify(offReq?.body));
+
 	status.hiddenModelIds = [];
 	status.catalogVisible = [entry];
+}
+
+// ------------------------------------------------------------ groups: thinking
+{
+	await clickTab("groups");
+	const text = textOf(lastTree);
+	check("group list shows the thinking chip", text.includes("g1") && text.includes("思考 High"), text.slice(0, 700));
+	let editError;
+	try {
+		const editBtn = findAll(lastTree, (n) => n.type === "button" && textOf(n) === "编辑")[0];
+		await editBtn?.props.onClick();
+		await render();
+	} catch (error) { editError = error; }
+	const formText = textOf(lastTree);
+	check("group form has a thinking select", editError === undefined && formText.includes("思考强度") && formText.includes("跟随成员") && formText.includes("不提供"), editError?.message ?? formText.slice(0, 900));
+	const groupThink = findAll(lastTree, (n) => n.type === "select" && findAll(n, (o) => o.type === "option" && textOf(o) === "跟随成员").length === 1)[0];
+	check("group thinking shows its explicit config", groupThink?.props?.value === "high", String(groupThink?.props?.value));
+	const saveStart = requests.length;
+	let groupError;
+	try {
+		groupThink?.props?.onChange({ target: { value: "medium" } });
+		await render();
+		const saveBtn = findAll(lastTree, (n) => n.type === "button" && textOf(n) === "保存模型组")[0];
+		await saveBtn?.props?.onClick();
+		await render();
+		await render();
+	} catch (error) { groupError = error; }
+	const saveReq = requests.slice(saveStart).find((r) => r.action === "save-groups");
+	check("group thinking is saved", groupError === undefined && JSON.stringify(saveReq?.body?.groups?.[0]?.thinking) === JSON.stringify({ levels: ["off", "low", "medium", "high"], default: "medium" }), groupError?.message ?? JSON.stringify(saveReq?.body?.groups?.[0]));
 }
 
 // ------------------------------------------------------------ check-in tab

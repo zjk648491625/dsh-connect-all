@@ -17,7 +17,7 @@
   "icon": "./icon.svg",
   "main": "lib/index.js",
   "scripts": {
-    "test": "node test/core.test.mjs && node test/client.test.mjs && node test/modelmeta.test.mjs && node test/host.test.mjs && node test/engine.test.mjs && node test/freepool.test.mjs && node test/combo.test.mjs && node test/importconfig.test.mjs && node test/localdetect.test.mjs && node test/checkin.test.mjs && node test/client-render.test.mjs",
+    "test": "node test/core.test.mjs && node test/client.test.mjs && node test/modelmeta.test.mjs && node test/thinking.test.mjs && node test/host.test.mjs && node test/engine.test.mjs && node test/freepool.test.mjs && node test/combo.test.mjs && node test/importconfig.test.mjs && node test/localdetect.test.mjs && node test/checkin.test.mjs && node test/client-render.test.mjs",
     "mock": "node test/mock-freellmapi.mjs"
   },
   "exports": {
@@ -92,5 +92,4 @@
     "url": "https://github.com/zjk648491625/dsh-connect-all/issues"
   }
 }
-
 

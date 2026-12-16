@@ -215,6 +215,49 @@ const action = (name, payload) => call(`/plugins/dsh-connect-all/action?action=$
   check("group counted", (s.body?.counts?.groups ?? 0) === 1, JSON.stringify(s.body?.counts));
   check("group exposes strategy", s.body?.catalog?.find((e) => e.wire === "coding")?.strategy === "best_of");
 }
+// ---------------------------------------------------------------- thinking effort
+{
+  let r = await action("update-settings", { thinking: {
+    "openai/m1": { levels: ["off", "low", "high"], default: "high" },
+    "openai/m2": { levels: ["high", "off", "low", "medium"], default: "low" },
+    bad: { levels: "x" }
+  } });
+  check("update-settings thinking ok", r.status === 200 && r.body?.ok === true, r.text.slice(0, 300));
+  let st = await call("/plugins/dsh-connect-all/status");
+  check("status exposes normalized thinking settings", st.body?.settings?.thinking?.["openai/m1"]?.default === "high" && st.body?.settings?.thinking?.["openai/m2"]?.default === "low" && st.body?.settings?.thinking?.bad === undefined, JSON.stringify(st.body?.settings?.thinking));
+  const m1 = (st.body?.catalog ?? []).find((e) => e.wire === "openai/m1");
+  const m2 = (st.body?.catalog ?? []).find((e) => e.wire === "openai/m2");
+  check("catalog entries carry thinking config", JSON.stringify(m1?.thinking) === JSON.stringify({ levels: ["off", "low", "high"], default: "high" }) && JSON.stringify(m2?.thinking) === JSON.stringify({ levels: ["off", "low", "medium", "high"], default: "low" }), JSON.stringify({ m1: m1?.thinking, m2: m2?.thinking }));
+  const inherited = (st.body?.catalog ?? []).find((e) => e.wire === "coding");
+  check("groups inherit the levels all members share", JSON.stringify(inherited?.thinking) === JSON.stringify({ levels: ["off", "low", "high"] }), JSON.stringify(inherited?.thinking));
+
+  r = await action("save-groups", { groups: [{ name: "coding", strategy: "best_of", models: ["openai/m1", "openai/m2"], enabled: true, thinking: { levels: ["off", "high"], default: "high" } }] });
+  check("save-groups keeps thinking", r.status === 200 && r.body?.groups?.[0]?.thinking?.default === "high", JSON.stringify(r.body?.groups));
+  st = await call("/plugins/dsh-connect-all/status");
+  check("explicit group thinking overrides inheritance", JSON.stringify((st.body?.catalog ?? []).find((e) => e.wire === "coding")?.thinking) === JSON.stringify({ levels: ["off", "high"], default: "high" }));
+
+  r = await action("save-groups", { groups: [{ name: "coding", strategy: "best_of", models: ["openai/m1", "openai/m2"], enabled: true, thinking: { levels: [] } }] });
+  check("save-groups keeps explicit opt-out", JSON.stringify(r.body?.groups?.[0]?.thinking) === JSON.stringify({ levels: [] }), JSON.stringify(r.body?.groups));
+  st = await call("/plugins/dsh-connect-all/status");
+  const optedOut = (st.body?.catalog ?? []).find((e) => e.wire === "coding");
+  check("an opted-out group advertises no thinking", Array.isArray(optedOut?.thinking?.levels) && optedOut.thinking.levels.length === 0, JSON.stringify(optedOut?.thinking));
+
+  await action("update-settings", { thinking: { "openai/m1": { levels: ["low", "high"], default: "high" } } });
+  await action("save-groups", { groups: [{ name: "coding", description: "组", strategy: "best_of", models: ["openai/m1", "openai/m2"], enabled: true }] });
+  st = await call("/plugins/dsh-connect-all/status");
+  const partial = (st.body?.catalog ?? []).find((e) => e.wire === "coding");
+  check("a group with an unconfigured member inherits no levels", partial?.thinking === undefined, JSON.stringify(partial?.thinking));
+
+  await action("update-settings", { thinking: {
+    "openai/m1": { levels: ["off", "low", "high"], default: "high" },
+    "openai/m2": { levels: ["off", "low", "medium", "high"], default: "low" }
+  } });
+  st = await call("/plugins/dsh-connect-all/status");
+  const auto = (st.body?.catalog ?? []).find((e) => e.wire === "coding");
+  check("group inheritance follows thinking settings changes", JSON.stringify(auto?.thinking) === JSON.stringify({ levels: ["off", "low", "high"] }), JSON.stringify(auto?.thinking));
+  const raw = JSON.parse(await readFile(join(home, "state", "dsh-connect-all", "settings.json"), "utf8"));
+  check("thinking config is persisted normalized", raw.thinking?.["openai/m1"]?.default === "high" && raw.thinking?.["openai/m2"]?.levels?.length === 4, JSON.stringify(raw.thinking));
+}
 // ---------------------------------------------------------------- extra providers + masked key retention
 {
   const r = await action("save-providers", { providers: [
@@ -492,7 +535,6 @@ await rm(home, { recursive: true, force: true });
 
 console.log(`\nRESULT: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
-
 
 
 

@@ -62,6 +62,12 @@ One summary box: connected vendors, checked-in vendors (count + comma-separated 
   - **Filters and sorting**: free (all / free only / non-free only), minimum speed / intelligence / score / activity, maximum multiplier; sort by speed, intelligence, score, activity, multiplier or name; Top 10 / Top 20.
   - **Quick picks**: Speed / Intelligence / Score / Activity Top 10 and Top 20, auto best (score Top 10), fastest (speed ≥ threshold, 80 when left empty), smartest (intelligence ≥ threshold, 80 when left empty), reset filters.
   - **Bulk actions**: "Tick all free" and "Untick all paid" are available on both the Upstream models and Exposed sub-tabs; unticking paid hides every model not proven free, while model groups and the free pool are left alone.
+- **Thinking effort**:
+  - Every model row on the Models tab has a "Thinking" dropdown; the model-group editor has the same field plus two extra choices: "Follow members" advertises only levels every member supports (none when any member has no thinking config) and "Not offered" explicitly hides Effort for that group. Levels: Not offered / Off / Low / Medium / High / Minimal / XHigh / Max; base = Off/Low/Medium/High, extended adds Minimal/XHigh/Max.
+  - A chosen level becomes the Effort row in DSH's model picker and the default: when DSH names no effort, the configured default is sent; Off (or no default) sends no `reasoning_effort` at all; "Not offered" hides the Effort row.
+  - The loopback bridge forwards `reasoning_effort` upstream; group members are clamped to their own configured levels (an unconfigured member gets the request as-is, an explicitly disabled member has the parameter removed), and the judge/synthesizer uses its own configured default.
+  - Two extra bulk buttons on the Models tab: "Enable thinking for all (base)" (sets every non-group model to Off/Low/Medium/High with default Off) and "Disable thinking for all" (clears every model's thinking config; explicit group configs stay).
+  - Whether an upstream accepts a given `reasoning_effort` level is up to that upstream — choose another level or "Not offered" if it is rejected. Engine (subscription) models use the same pass-through.
 
 ### 5. Tab layout
 
