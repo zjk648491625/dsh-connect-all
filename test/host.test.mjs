@@ -64,7 +64,7 @@ const ctx = {
       const response = await fetch(`${bridgeBase}/chat/completions`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ model: options.model, messages: [{ role: "user", content: "ping" }], stream: false })
+        body: JSON.stringify({ model: options.model, messages: options.messages ?? [{ role: "user", content: "ping" }], stream: false })
       });
       const payload = await response.json().catch(() => undefined);
       if (!response.ok) {
@@ -101,6 +101,16 @@ const upstream = createServer(async (req, res) => {
     return;
   }
   if (req.method === "POST" && req.url.startsWith("/v1/chat/completions")) {
+    {
+      const promptText = (body.messages ?? []).map((m) => Array.isArray(m.content) ? m.content.map((c) => c.text ?? "").join("") : String(m.content ?? "")).join("\n");
+      if (promptText.includes("模型组")) {
+        const listed = promptText.match(/^- ([A-Za-z0-9._:\/-]+)/m);
+        const wire = listed ? listed[1] : "openai/m1";
+        res.setHeader("content-type", "application/json");
+        res.end(JSON.stringify({ id: "g", object: "chat.completion", model: body.model, choices: [{ index: 0, message: { role: "assistant", content: JSON.stringify({ name: "ai-code", description: "写代码", strategy: "random", models: [wire] }) }, finish_reason: "stop" }] }));
+        return;
+      }
+    }
     if (body.model === "auto" && JSON.stringify(body.messages ?? []).includes("【回答")) {
       const wantsNumber = JSON.stringify(body.messages).includes("只输出一个整数");
       res.setHeader("content-type", "application/json");
@@ -251,6 +261,19 @@ const action = (name, payload) => call(`/plugins/dsh-connect-all/action?action=$
   const r = await action("test-model", { model: "coding" });
   check("test-model on group (best_of) ok", r.status === 200 && r.body?.ok === true, r.text.slice(0, 300));
   check("group best_of answered via bridge", typeof r.body?.reply === "string" && r.body.reply.startsWith("OK:"), JSON.stringify(r.body));
+}
+// ---------------------------------------------------------------- AI model group
+{
+  const r = await action("ai-generate-group", { purpose: "写代码", limit: 2 });
+  check("ai-generate-group ok", r.status === 200 && r.body?.ok === true, r.text.slice(0, 300));
+  check("ai-generate-group uses the model's answer", r.body?.aiUsed === true, r.text.slice(0, 600));
+  check("ai-generate-group suggests usable models", Array.isArray(r.body?.group?.models) && r.body.group.models.length > 0 && r.body.group.models.length <= 2, JSON.stringify(r.body?.group));
+  check("ai-generated name is safe", /^[A-Za-z0-9._-]+$/.test(String(r.body?.group?.name ?? "")), String(r.body?.group?.name));
+  const st = await call("/plugins/dsh-connect-all/status");
+  const wires = new Set((st.body?.catalog ?? []).map((entry) => entry.wire));
+  check("ai-generated members come from the catalogue", (r.body?.group?.models ?? []).every((wire) => wires.has(wire)), JSON.stringify({ models: r.body?.group?.models, wires: [...wires] }));
+  const bad = await action("ai-generate-group", { limit: 0 });
+  check("ai-generate-group works without a purpose", bad.status === 200 && bad.body?.ok === true && Array.isArray(bad.body?.group?.models), bad.text.slice(0, 300));
 }
 
 

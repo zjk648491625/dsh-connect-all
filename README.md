@@ -15,22 +15,24 @@ It is not an adapter for any one client: desktop apps, CLIs, terminal tools, bro
 
 ### 1. Providers (Providers tab)
 
+- **One unified list**: the "Signed-in / connected vendors (N)" card at the top merges connected model vendors with locally signed-in desktop clients / CLIs / terminal tools, with badges for connected, signed in, checked in today, streak and quota. Details opens the connect dialog; connected rows can be toggled or deleted.
 - **Preset catalogue** (40+ sources aligned with dsh-model): search → Connect → authorise or paste a key in the dialog.
 - **Local sign-in detection** (read-only, never returns secrets):
   - desktop clients: WorkBuddy / WorkBuddy AI, Trae, Qoder, Doubao / DoubaoWork, MiniMax Code, LobsterAI, ChatGLM, QuWork, OpenCode;
   - CLIs / terminal tools: OpenCode, Codex CLI, Claude Code CLI, Gemini CLI, Qwen Code CLI, Kimi CLI, GitHub CLI (`gh`);
   - engine OAuth credential files and environment variables.
   - Expired credentials count as signed out.
-- **Batch detection**: tick any vendors → "Detect selected", or "Detect local sign-ins" for everything.
+- **One detection button**: "Detect this computer" refreshes local sign-in detection and scans importable credentials in one go; results only show vendors not connected yet (already-connected ones are hidden), each with an Import button.
+- **One-click web sign-in**: launches the sign-in page for every web-authorisation vendor (Codex, Claude, Kimi, Grok, Muse, Antigravity, Devin) and polls for completion; already signed-in or connected vendors are skipped. Device flows show the code, callback flows accept a pasted callback URL, and everything can be cancelled.
 - **Connect dialog**:
-  - engine OAuth (Codex, Claude, Kimi, Grok, Muse, Antigravity, Devin): auth link with Open auth page / Copy link / waiting, device code for device flows, callback URL input for callback flows;
+  - engine OAuth: auth link with Open auth page / Copy link / waiting, device code for device flows, callback URL input for callback flows;
   - API-key sources: key + base URL, with an "Open key page" button;
   - local-client sources: detected channels and sign-in state.
 - **AI bulk import**: paste FreeLLMAPI JSON / `.env` / CSV / prose; preview then import once.
 
-### 2. Overview
+### 2. Overview (simple summary)
 
-Vendor-centric: signed in / connected / checked in today, with streaks. Click any row or Details to jump to the Providers tab with that vendor's dialog open. Engine/bridge health and self-test live at the bottom.
+One summary box: connected vendors, checked-in vendors (count + comma-separated names preview), total models, free models, and available tokens (estimated as the sum of context windows of visible models). The four stat boxes (signed in / connected / checked in today / models) and runtime state (engine, bridge, self-test) stay below. Vendor details and detection live on the Providers tab.
 
 ### 3. Daily check-in (Check-in tab)
 
@@ -51,12 +53,16 @@ Vendor-centric: signed in / connected / checked in today, with streaks. Click an
 - One loopback bridge exposes every adopted vendor's models to DSH;
 - **Engine**: bundled CLIProxyAPI 8.0.13 for subscription OAuth login and routing;
 - **Free pool**: `free/auto`, `free/smart`, `free/fast` aggregate models with limit/cooldown failover;
-- **Model groups**: `random`, `synthesize`, `best_of`;
+- **Model groups**: `random`, `synthesize`, `best_of`; "AI-generate group" opens a preset config page (purpose, optional name, strategy, max members), then picks from the configured available models and ticks them in the edit form for you to confirm and save;
 - **Quota**: live balance for vendors that expose a quota endpoint.
 
-### 5. Settings layout
+### 5. Tab layout
 
-Overview · Providers · Models · Free pool · Model groups · Engine · Check-in · Settings
+Overview · Providers · Models · Free pool · Model groups · Check-in · Settings
+
+- The old Engine tab is gone (engine state lives in the overview runtime box).
+- The Settings "one-click browser sign-in" card is gone; use "One-click web sign-in" on the Providers tab.
+- The Settings toggle "Enable the Connect All model provider in DSH (serve models to DSH)" controls whether the plugin's aggregated models appear in DSH's picker; saving it on starts the local bridge and engine if they are not running (a failure is reported).
 
 ## Install
 

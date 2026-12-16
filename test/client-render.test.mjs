@@ -65,6 +65,11 @@ const presetOauth = {
 	note: "web sign-in", noteEn: "web sign-in", keyless: false, login: "device",
 	tier: "paid", kind: "engine", engineProvider: "codex", webAuth: true, risky: false
 };
+const presetClaude = {
+	id: "claude", name: "Claude", url: "https://example.invalid/claude",
+	note: "web sign-in", noteEn: "web sign-in", keyless: false, login: "paste",
+	tier: "paid", kind: "engine", engineProvider: "claude", webAuth: true, risky: true
+};
 const entry = {
 	wire: "openai/m1", displayName: "OpenAI · m1", kind: "extra",
 	ownedBy: "openai", contextWindow: 128000, available: true
@@ -95,7 +100,7 @@ const status = {
 	},
 	providers: { extra: [{ id: "openai", name: "OpenAI", baseUrl: "https://api.openai.com/v1", hasApiKey: true, enabled: true, models: ["m1"] }] },
 	vendors: [{ id: "openai", name: "OpenAI", baseUrl: "https://api.openai.com/v1", canQuota: false, canCheckin: false, keyless: false, local: false }],
-	presets: [presetKey, presetOauth],
+	presets: [presetKey, presetOauth, presetClaude],
 	catalog: [entry],
 	catalogVisible: [entry],
 	counts: { engine: 0, extra: 1, groups: 0, visible: 1, hidden: 0 },
@@ -163,6 +168,22 @@ globalThis.fetch = async (url) => {
 	if (action === "poll-signin") return responseFor({ ok: true, ready: pollReady });
 	if (action === "finish-signin") return responseFor({ ok: true });
 	if (action === "detect-local") return responseFor({ ok: true, local: [], all: status.local });
+	if (action === "detect-sessions") {
+		return responseFor({
+			ok: true, message: "发现 2 个可用厂商",
+			providers: [
+				{ id: "openai", name: "OpenAI", baseUrl: "https://api.openai.com/v1", alreadySaved: true, hasKey: true, keyHint: "sk-…1234", source: "env", detail: "OPENAI_API_KEY" },
+				{ id: "groq", name: "Groq", baseUrl: "https://api.groq.com/openai/v1", alreadySaved: false, hasKey: true, keyHint: "gsk_…", source: "file", detail: "~/.config/groq.json" }
+			]
+		});
+	}
+	if (action === "ai-generate-group") {
+		return responseFor({
+			ok: true, aiUsed: true,
+			message: "AI 已生成模型组「code-group」，自动勾选 1 个模型，请检查后保存",
+			group: { name: "code-group", description: "写代码用", strategy: "random", models: ["openai/m1"] }
+		});
+	}
 	if (action.length > 0) return responseFor({ ok: true });
 	return responseFor(structuredClone(status));
 };
@@ -331,11 +352,11 @@ try { await render(); } catch (error) { renderError = error; }
 check("settings panel renders", renderError === undefined, renderError?.stack?.split("\n").slice(0, 3).join(" | "));
 
 // Click through every tab: this is what the user does and what white-screened.
-const tabIds = ["overview", "providers", "models", "free", "groups", "engine", "checkin", "settings"];
+const tabIds = ["overview", "providers", "models", "free", "groups", "checkin", "settings"];
 const tabButtons = () => findAll(lastTree, (n) => n.type === "button" && n.props?.role === "tab");
 {
 	const found = tabButtons();
-	check("all seven tabs are rendered", found.length === tabIds.length, String(found.length));
+	check("all tabs are rendered", found.length === tabIds.length, String(found.length));
 }
 for (let idx = 0; idx < tabIds.length; idx += 1) {
 	const id = tabIds[idx];
@@ -370,7 +391,7 @@ for (let idx = 0; idx < tabIds.length; idx += 1) {
 	check("typing in the bulk import box works", typeError === undefined, typeError?.message);
 }
 
-// ------------------------------------------------- overview (vendor perspective)
+// ------------------------------------------------- overview (simple summary)
 const textOf = (node) => {
 	if (node === null || node === undefined) return "";
 	if (typeof node === "string" || typeof node === "number") return String(node);
@@ -386,37 +407,67 @@ const clickTab = async (id) => {
 {
 	await clickTab("overview");
 	const text = textOf(lastTree);
-	check("overview lists locally signed-in vendors", text.includes("Codex") && text.includes("Trae") && text.includes("WorkBuddy"), text.slice(0, 300));
-	check("overview marks check-in results", text.includes("今日已签到") && text.includes("签到失败"), text.slice(0, 400));
-	// Clicking a row jumps to the providers tab and opens that vendor's dialog.
-	const traeRow = findAll(lastTree, (n) => n.type === "div" && String(n.props?.className ?? "").includes("lb-row-click") && textOf(n).includes("Trae"))[0];
-	check("overview row for Trae exists", traeRow !== undefined);
+	check("overview shows connected vendors count and names", text.includes("已接入厂商") && text.includes("OpenAI"), text.slice(0, 300));
+	check("overview shows check-in vendors count and names", text.includes("已签到厂商") && text.includes("Trae") && text.includes("Qoder"), text.slice(0, 400));
+	check("overview shows model totals and token estimate", text.includes("接入总模型") && text.includes("免费模型") && text.includes("可用 Token（估算）") && text.includes("128K"), text.slice(0, 500));
+	check("overview keeps stat boxes and runtime", text.includes("已登录") && text.includes("今日已签到") && text.includes("运行状态"), text.slice(0, 700));
+	const goBtn = findAll(lastTree, (n) => n.type === "button").find((b) => textOf(b) === "去厂商页接入");
+	check("overview has go-to-providers button", goBtn !== undefined);
 	let jumpError;
-	try {
-		if (traeRow === undefined) throw new Error("row not found");
-		traeRow.props.onClick();
-		await render();
-		await render();
-	} catch (error) { jumpError = error; }
+	try { goBtn?.props.onClick(); await render(); } catch (error) { jumpError = error; }
 	const providersSelected = tabButtons().find((b) => textOf(b) === "厂商")?.props?.["aria-selected"];
-	check("overview row switches to the providers tab", jumpError === undefined && providersSelected === "true", jumpError?.message ?? String(providersSelected));
+	check("overview button switches to the providers tab", jumpError === undefined && providersSelected === "true", jumpError?.message ?? String(providersSelected));
+	await clickTab("overview");
+}
+
+// ------------------------------- providers: unified list, single detect, web auth
+{
+	await clickTab("providers");
+	const text = textOf(lastTree);
+	check("providers merges connected and local sign-ins in one card", text.includes("已登录 / 已接入的厂商") && text.includes("OpenAI") && text.includes("Trae") && text.includes("WorkBuddy"), text.slice(0, 400));
+	check("providers has one detect button", findAll(lastTree, (n) => n.type === "button" && textOf(n) === "检测本机").length === 1);
+	check("old batch detection and local-tools cards are gone", !text.includes("批量检测所选") && !text.includes("本机登录的接入方") && findAll(lastTree, (n) => n.props?.className === "lb-picker-check").length === 0, text.slice(0, 500));
+
+	const traeRow = findAll(lastTree, (n) => n.type === "div" && String(n.props?.className ?? "").includes("lb-row-click") && textOf(n).includes("Trae"))[0];
+	check("unified row for Trae exists", traeRow !== undefined);
+	let dialogError;
+	try { traeRow?.props.onClick(); await render(); } catch (error) { dialogError = error; }
 	const modal = findAll(lastTree, (n) => n.type === "div" && n.props?.role === "dialog")[0];
-	check("provider dialog opened for Trae", modal !== undefined && textOf(modal).includes("接入：Trae"), textOf(modal ?? {}).slice(0, 200));
+	check("row opens the connect dialog for Trae", dialogError === undefined && modal !== undefined && textOf(modal).includes("接入：Trae"), dialogError?.message ?? textOf(modal ?? {}).slice(0, 200));
 	check("dialog shows local sign-in channels and status", modal !== undefined && textOf(modal).includes("Trae CN") && textOf(modal).includes("本机登录状态"), textOf(modal ?? {}).slice(0, 300));
 	const closeBtn = findAll(modal, (n) => n.type === "button").find((b) => textOf(b) === "关闭");
 	check("dialog has a close button", closeBtn !== undefined);
 	try { closeBtn?.props.onClick(); await render(); } catch (error) { check("dialog closes without throwing", false, error.message); }
 	check("dialog closes", findAll(lastTree, (n) => n.props?.role === "dialog").length === 0);
-}
 
-// --------------------------------------- providers: batch detection & connect dialog
-{
-	await clickTab("providers");
-	const checkboxes = findAll(lastTree, (n) => n.type === "input" && n.props?.type === "checkbox");
-	check("providers tab renders batch selection checkboxes", checkboxes.length >= status.presets.length, String(checkboxes.length));
-	check("batch selection has a detect button", findAll(lastTree, (n) => n.type === "button" && textOf(n).includes("批量检测所选")).length === 1);
-	check("local tools card lists non-catalogue sign-ins", textOf(lastTree).includes("本机登录的接入方") && textOf(lastTree).includes("Trae CN"));
+	// One detect button: results hide already-connected vendors.
+	const detectBtn = findAll(lastTree, (n) => n.type === "button").find((b) => textOf(b) === "检测本机");
+	let detectError;
+	try { await detectBtn?.props.onClick(); await render(); await render(); } catch (error) { detectError = error; }
+	const afterDetect = textOf(lastTree);
+	check("detect runs without throwing", detectError === undefined, detectError?.message);
+	check("detect results hide already-connected vendors", afterDetect.includes("发现可导入（1）") && afterDetect.includes("Groq"), afterDetect.slice(0, 900));
+	const importBtn = findAll(lastTree, (n) => n.type === "button").find((b) => textOf(b) === "导入");
+	check("detected result has an import button", importBtn !== undefined);
+	let importError;
+	try { await importBtn?.props.onClick(); await render(); } catch (error) { importError = error; }
+	check("importing a detected vendor does not throw", importError === undefined, importError?.message);
 
+	// One-click web authorisation: signed-in Codex is skipped, Claude is launched.
+	const webBtn = findAll(lastTree, (n) => n.type === "button").find((b) => textOf(b) === "一键网页授权");
+	check("one-click web auth button present", webBtn !== undefined);
+	let webError;
+	try { await webBtn?.props.onClick(); await render(); await render(); } catch (error) { webError = error; }
+	const afterWeb = textOf(lastTree);
+	check("web auth launches only unsigned vendors", webError === undefined && afterWeb.includes("Claude") && afterWeb.includes("等待授权") && afterWeb.includes("ABCD-1234"), webError?.message ?? afterWeb.slice(0, 900));
+	check("web auth leaves signed-in Codex out", findAll(lastTree, (n) => textOf(n) === "等待授权").length === 1, String(findAll(lastTree, (n) => textOf(n) === "等待授权").length));
+	const cancelAll = findAll(lastTree, (n) => n.type === "button").find((b) => textOf(b) === "全部取消");
+	let cancelError;
+	try { await cancelAll?.props.onClick(); await render(); } catch (error) { cancelError = error; }
+	check("cancelling web auth does not throw", cancelError === undefined, cancelError?.message);
+	check("web auth panel closes", !textOf(lastTree).includes("等待授权"));
+
+	// Per-vendor dialog (Codex) still works from the preset picker.
 	const codexRow = findAll(lastTree, (n) => n.type === "li" && n.props?.className === "lb-picker-row" && textOf(n).includes("Codex"))[0];
 	check("preset row exists for Codex", codexRow !== undefined);
 	const connectBtn = findAll(codexRow, (n) => n.type === "button").find((b) => textOf(b) === "接入");
@@ -448,8 +499,8 @@ const clickTab = async (id) => {
 	let copyError;
 	try { await copyBtn?.props.onClick(); await render(); } catch (error) { copyError = error; }
 	check("copy link handles a missing clipboard", copyError === undefined, copyError?.message);
-	const closeBtn = findAll(lastTree, (n) => n.type === "button").find((b) => textOf(b) === "关闭");
-	try { closeBtn?.props.onClick(); await render(); } catch { /* ignore */ }
+	const closeBtn2 = findAll(lastTree, (n) => n.type === "button").find((b) => textOf(b) === "关闭");
+	try { closeBtn2?.props.onClick(); await render(); } catch { /* ignore */ }
 	check("connect dialog closes", findAll(lastTree, (n) => n.props?.role === "dialog").length === 0);
 }
 
@@ -472,6 +523,28 @@ const clickTab = async (id) => {
 	let addError;
 	try { await addBtn?.props.onClick(); await render(); } catch (error) { addError = error; }
 	check("adding a manual account does not throw", addError === undefined, addError?.message);
+}
+
+// ------------------------------------------------- AI-generated model group
+{
+	await clickTab("groups");
+	const aiBtn = findAll(lastTree, (n) => n.type === "button").find((b) => textOf(b) === "AI 生成模型组");
+	check("AI generate group button present", aiBtn !== undefined);
+	let openError;
+	try { aiBtn?.props.onClick(); await render(); } catch (error) { openError = error; }
+	const configText = textOf(lastTree);
+	check("AI group preset config page shown", openError === undefined && configText.includes("AI 生成模型组") && configText.includes("最多成员数") && configText.includes("生成并勾选模型"), configText.slice(0, 500));
+	const genBtn = findAll(lastTree, (n) => n.type === "button").find((b) => textOf(b) === "生成并勾选模型");
+	check("AI generate button present", genBtn !== undefined);
+	let genError;
+	try { await genBtn?.props.onClick(); await render(); await render(); } catch (error) { genError = error; }
+	const afterGen = textOf(lastTree);
+	check("AI generation fills the edit form", genError === undefined && afterGen.includes("code-group") && afterGen.includes("保存模型组"), genError?.message ?? afterGen.slice(0, 700));
+	const nameInput = findAll(lastTree, (n) => n.type === "input" && n.props?.value === "code-group")[0];
+	check("AI-generated name is filled in", nameInput !== undefined);
+	const memberLabel = findAll(lastTree, (n) => n.type === "label" && textOf(n).includes("OpenAI · m1"))[0];
+	const memberCheck = findAll(memberLabel, (n) => n.type === "input")[0];
+	check("AI-generated member is ticked", memberCheck?.props?.checked === true, JSON.stringify(memberCheck?.props ?? {}));
 }
 
 // ------------------------------------------------------------ duplicate locale guard
