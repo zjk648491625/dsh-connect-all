@@ -164,9 +164,9 @@ const fetched = await fetchModels({ baseUrl, apiKey: "unified-test-key" });
 check("fetchModels ok", fetched.ok && fetched.models.length === 5 && fetched.models.find((m) => m.id === "auto").kind === "auto" && fetched.models.find((m) => m.id === "auto:fast").kind === "chain", JSON.stringify(fetched).slice(0, 300));
 
 const groups = [
-  { name: "g-random", models: ["mock-fail", "mock-a", "mock-b"], strategy: "random", enabled: true },
-  { name: "g-synth", models: ["mock-a", "mock-b"], strategy: "synthesize", enabled: true },
-  { name: "g-best", models: ["mock-a", "mock-b"], strategy: "best_of", enabled: true }
+  { name: "g-random", models: ["mock/mock-fail", "mock/mock-a", "mock/mock-b"], strategy: "random", enabled: true },
+  { name: "g-synth", models: ["mock/mock-a", "mock/mock-b"], strategy: "synthesize", enabled: true },
+  { name: "g-best", models: ["mock/mock-a", "mock/mock-b"], strategy: "best_of", enabled: true }
 ];
 const extraProviders = [{ id: "extra1", name: "Extra One", baseUrl: extraBase, apiKey: "ek", enabled: true }];
 const catalog = [
@@ -175,8 +175,14 @@ const catalog = [
   ...groups.map((g) => ({ wire: g.name, displayName: g.name, kind: "group", strategy: g.strategy }))
 ];
 const bridge = await startChatBridge({
-  catalog: () => catalog, groups: () => groups, extraProviders: () => extraProviders,
-  baseUrl: () => baseUrl, apiKey: () => "unified-test-key", judgeModel: () => "", logger: { warn: console.log }
+  catalog: () => catalog, groups: () => groups,
+  // Every model is served by a connected provider; there is no implicit gateway.
+  extraProviders: () => [
+    { id: "mock", name: "Mock", baseUrl, apiKey: "unified-test-key", enabled: true },
+    ...extraProviders
+  ],
+  extraModels: (id) => (id === "mock" ? catalog.filter((e) => e.kind === "model").map((e) => ({ id: e.wire, name: e.displayName })) : []),
+  judgeModel: () => "mock/auto", logger: { warn: console.log }
 });
 
 async function chat(model, extraBody = {}) {
@@ -193,17 +199,17 @@ async function chat(model, extraBody = {}) {
   const list = await r.json();
   check("bridge lists models", list.data.length === catalog.length && list.data.some((m) => m.id === "g-random"), JSON.stringify(list).slice(0, 200));
   const reqBefore = requests.filter((x) => x.url === "/v1/chat/completions").length;
-  const p = await chat("mock-a");
+  const p = await chat("mock/mock-a");
   const req = requests.filter((x) => x.url === "/v1/chat/completions").at(-1);
   check("passthrough non-stream", p.status === 200 && completionText(JSON.parse(p.text)) === "ANS:mock-a", p.text.slice(0, 200));
   check("upstream got auth header", req.auth === "Bearer unified-test-key", req.auth);
-  const ps = await chat("mock-a", { stream: true });
+  const ps = await chat("mock/mock-a", { stream: true });
   check("passthrough stream", ps.status === 200 && ps.text.includes("ANS:mock-a") && ps.text.includes("[DONE]"), ps.text.slice(0, 200));
   const pe = await chat("extra1/em1");
   check("extra provider routed", pe.status === 200 && JSON.parse(pe.text).choices[0].message.content === "EXTRA:em1", pe.text.slice(0, 200));
   const exReq = requests.filter((x) => x.server === "extra" && x.url === "/v1/chat/completions").at(-1);
   check("extra got its key + stripped model", exReq.auth === "Bearer ek" && exReq.body.model === "em1", JSON.stringify(exReq));
-  const pf = await chat("mock-fail");
+  const pf = await chat("mock/mock-fail");
   check("upstream error passthrough", pf.status === 500 && pf.text.includes("mock exploded"), pf.text.slice(0, 200));
 }
 {
@@ -232,10 +238,13 @@ async function chat(model, extraBody = {}) {
   // local group name must not shadow a real upstream model id
   const shadow = [...groups, { name: "mock-a", models: ["mock-b"], strategy: "random", enabled: true }];
   const bridge2 = await startChatBridge({
-    catalog: () => [...catalog, { wire: "mock-a", displayName: "Mock A", kind: "model" }],
-    groups: () => shadow, extraProviders: () => [], baseUrl: () => baseUrl, apiKey: () => "unified-test-key", logger: { warn: console.log }
+    catalog: () => [...catalog, { wire: "mock/mock-a", displayName: "Mock A", kind: "model" }],
+    groups: () => shadow,
+    extraProviders: () => [{ id: "mock", name: "Mock", baseUrl, apiKey: "unified-test-key", enabled: true }],
+    extraModels: () => [{ id: "mock-a", name: "Mock A" }],
+    logger: { warn: console.log }
   });
-  const r = await fetch(`${bridge2.baseUrl}/chat/completions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "mock-a", messages: [{ role: "user", content: "hi" }] }) });
+  const r = await fetch(`${bridge2.baseUrl}/chat/completions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ model: "mock/mock-a", messages: [{ role: "user", content: "hi" }] }) });
   const txt = await r.text();
   check("upstream model id wins over group name", txt.includes("ANS:mock-a"), txt.slice(0, 150));
   await bridge2.close();
@@ -328,3 +337,6 @@ console.log("== presets ==");
 await rm(dir, { recursive: true, force: true });
 console.log(`\nRESULT: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
+
+
+

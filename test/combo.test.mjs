@@ -40,9 +40,9 @@ await new Promise((r) => upstream.listen(0, "127.0.0.1", r));
 const upstreamBase = `http://127.0.0.1:${upstream.address().port}`;
 
 const combos = [
-  { id: "fallback", name: "Fallback", models: ["bad", "good"] },
-  { id: "allbad", name: "AllBad", models: ["bad"] },
-  { id: "hardfirst", name: "HardFirst", models: ["hard", "good"] }
+  { id: "fallback", name: "Fallback", models: ["mock/bad", "mock/good"] },
+  { id: "allbad", name: "AllBad", models: ["mock/bad"] },
+  { id: "hardfirst", name: "HardFirst", models: ["mock/hard", "mock/good"] }
 ];
 const catalog = [
   { wire: "bad", displayName: "Bad", kind: "model" },
@@ -56,9 +56,10 @@ const catalog = [
 const bridge = await startChatBridge({
   catalog: () => catalog,
   groups: () => [],
-  extraProviders: () => [],
-  baseUrl: () => upstreamBase,
-  apiKey: () => "k",
+  extraProviders: () => [{ id: "mock", name: "Mock", baseUrl: upstreamBase, apiKey: "k", enabled: true }],
+  extraModels: () => [{ id: "bad", name: "Bad" }, { id: "good", name: "Good" }, { id: "hard", name: "Hard" }],
+
+
   comboList: () => combos,
   logger: { warn() {} }
 });
@@ -106,3 +107,4 @@ await bridge.close();
 await new Promise((r) => upstream.close(r));
 console.log(`\nRESULT: ${passed} passed, ${failed} failed`);
 process.exitCode = failed === 0 ? 0 : 1;
+

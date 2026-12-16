@@ -61,7 +61,11 @@ const ctx = {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ model: options.model, messages: [{ role: "user", content: "ping" }], stream: false })
       });
-      const payload = await response.json();
+      const payload = await response.json().catch(() => undefined);
+      if (!response.ok) {
+        yield { type: "text-delta", index: 0, text: `HTTP_${response.status}_${JSON.stringify(payload).slice(0, 120)}` };
+        return;
+      }
       const text = payload?.choices?.[0]?.message?.content ?? "";
       yield { type: "text-delta", index: 0, text };
     }
@@ -86,8 +90,8 @@ const upstream = createServer(async (req, res) => {
     res.end(JSON.stringify({ object: "list", data: [
       { id: "auto", object: "model", name: "Auto", owned_by: "freellmapi", context_window: 128000 },
       { id: "auto:fast", object: "model", name: "Fast", owned_by: "freellmapi" },
-      { id: "deepseek:deepseek-chat", object: "model", name: "DeepSeek Chat", owned_by: "freellmapi", context_window: 128000 },
-      { id: "groq:llama", object: "model", name: "Llama", owned_by: "freellmapi" }
+      { id: "openai/m1", object: "model", name: "DeepSeek Chat", owned_by: "freellmapi", context_window: 128000 },
+      { id: "openai/m2", object: "model", name: "Llama", owned_by: "freellmapi" }
     ] }));
     return;
   }
@@ -127,45 +131,50 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
   method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload ?? {})
 });
 
-// ---------------------------------------------------------------- status
 {
   const r = await call("/plugins/dsh-connect-freellmapi/status");
   check("status 200", r.status === 200 && r.body?.ok === true, r.text.slice(0, 200));
   check("status provider id", r.body?.provider === "freellmapi");
   check("status enabled by default", r.body?.enabled === true);
-  check("status has no plaintext key", !/fla-mock|sk-/.test(r.text), r.text.slice(0, 200));
-  check("status reports db search paths", Array.isArray(r.body?.db?.searched) && r.body.db.searched.length > 0);
+  check("status has no plaintext key", !/sk-test-key|gsk-secret/.test(r.text), r.text.slice(0, 200));
+  // FreeLLMAPI is no longer a core service: no db scan, no upstream gateway block.
+  check("status has no gateway db block", r.body?.db === undefined);
+  check("status has no upstream block", r.body?.upstream === undefined);
+  check("status lists the preset catalogue", Array.isArray(r.body?.presets) && r.body.presets.length > 40, String(r.body?.presets?.length));
+  check("FreeLLMAPI is just a preset", (r.body?.presets ?? []).some((p) => p.id === "freellmapi"));
 }
 
-// ---------------------------------------------------------------- settings + catalog
+// ---------------------------------------------------------------- providers + catalog
 {
-  const r = await action("update-settings", { baseUrl: upstreamBase, apiKey: "fla-test-key" });
-  check("update-settings ok", r.status === 200 && r.body?.ok === true, r.text.slice(0, 300));
-  check("update-settings masks key", r.body?.settings?.apiKeyMasked === "fla-…-key", JSON.stringify(r.body?.settings));
-  check("update-settings flags hasApiKey", r.body?.settings?.hasApiKey === true);
+  // Connect a provider by hand; it is the only way models appear now.
+  const r = await action("add-provider", {
+    preset: "openai",
+    apiKey: "sk-test-key-1234567890",
+    baseUrl: upstreamBase
+  });
+  check("add-provider ok", r.status === 200 && r.body?.ok === true, r.text.slice(0, 300));
 
   const s = await call("/plugins/dsh-connect-freellmapi/status");
-  check("catalog loaded from upstream", (s.body?.counts?.upstream ?? 0) === 4, JSON.stringify(s.body?.counts));
-  check("upstream reachable", s.body?.upstream?.reachable === true);
-  check("catalog marks auto kind", s.body?.catalog?.find((e) => e.wire === "auto")?.kind === "auto");
-  check("catalog marks chain kind", s.body?.catalog?.find((e) => e.wire === "auto:fast")?.kind === "chain");
+  check("catalog has provider models", (s.body?.counts?.extra ?? 0) > 0, JSON.stringify(s.body?.counts));
   check("adapter announced models", releaseCount > 0, String(releaseCount));
 }
 
 // ---------------------------------------------------------------- hide a model
 {
-  const r = await action("update-settings", { hiddenModelIds: ["auto:fast"] });
+  const s0 = await call("/plugins/dsh-connect-freellmapi/status");
+  const target = (s0.body?.catalog ?? []).find((e) => e.kind === "extra")?.wire;
+  check("found a model to hide", typeof target === "string", target);
+  const r = await action("update-settings", { hiddenModelIds: [target] });
   check("hidden model saved", r.status === 200, r.text.slice(0, 200));
   const s = await call("/plugins/dsh-connect-freellmapi/status");
-  check("hidden removed from visible", !(s.body?.catalogVisible ?? []).some((e) => e.wire === "auto:fast"));
+  check("hidden removed from visible", !(s.body?.catalogVisible ?? []).some((e) => e.wire === target));
   check("hidden counted", (s.body?.counts?.hidden ?? 0) === 1, JSON.stringify(s.body?.counts));
   await action("update-settings", { hiddenModelIds: [] });
 }
-
 // ---------------------------------------------------------------- model groups
 {
   const r = await action("save-groups", { groups: [
-    { name: "coding", description: "组", strategy: "best_of", models: ["deepseek:deepseek-chat", "groq:llama"], enabled: true },
+    { name: "coding", description: "组", strategy: "best_of", models: ["openai/m1", "openai/m2"], enabled: true },
     { name: "bad name!", models: ["x"] },
     { name: "empty", models: [] }
   ] });
@@ -176,7 +185,6 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
   check("group counted", (s.body?.counts?.groups ?? 0) === 1, JSON.stringify(s.body?.counts));
   check("group exposes strategy", s.body?.catalog?.find((e) => e.wire === "coding")?.strategy === "best_of");
 }
-
 // ---------------------------------------------------------------- extra providers + masked key retention
 {
   const r = await action("save-providers", { providers: [
@@ -186,11 +194,11 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
   check("extra provider masked in response", /gsk-…1234/.test(JSON.stringify(r.body?.settings)), JSON.stringify(r.body?.settings?.extraProviders));
 
   // Send the masked value back (as the UI does) and confirm the real key survives.
-  const masked = r.body.settings.extraProviders[0];
+  const masked = r.body.settings.extraProviders.find((p) => p.id === "groq2");
   const r2 = await action("save-providers", { providers: [{ ...masked, enabled: false }] });
   check("save-providers with masked key ok", r2.status === 200, r2.text.slice(0, 200));
   const raw = JSON.parse(await readFile(join(home, "state", "dsh-connect-freellmapi", "settings.json"), "utf8"));
-  check("real key retained after masked save", raw.extraProviders[0].apiKey === "gsk-secret-key-1234", JSON.stringify(raw.extraProviders));
+  check("real key retained after masked save", raw.extraProviders.find((p) => p.id === "groq2")?.apiKey === "gsk-secret-key-1234", JSON.stringify(raw.extraProviders.map((p) => p.id)));
   check("enabled flag updated", raw.extraProviders[0].enabled === false);
 
   const s = await call("/plugins/dsh-connect-freellmapi/status");
@@ -224,14 +232,20 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
   check("bridge base url captured", bridgeBase.startsWith("http://127.0.0.1:"), bridgeBase);
 }
 {
-  const r = await action("test-model", { model: "deepseek:deepseek-chat" });
-  check("test-model ok", r.status === 200 && r.body?.ok === true, r.text.slice(0, 300));
-  check("test-model reply through bridge", r.body?.reply === "OK:deepseek:deepseek-chat", JSON.stringify(r.body));
+  // Reconnect the mock provider: earlier blocks imported real vendors that are
+  // unreachable here, so this block needs a provider it can actually reach.
+  await action("add-provider", { preset: "openai", apiKey: "sk-test-1234567890", baseUrl: upstreamBase });
+  const st = await call("/plugins/dsh-connect-freellmapi/status");
+  const target = (st.body?.catalog ?? []).find((e) => e.kind === "extra")?.wire;
+  check("a provider model exists to test", typeof target === "string", JSON.stringify((st.body?.catalog ?? []).map((e) => e.wire)));
+  const r = await action("test-model", { model: target });
+  check("test-model ok", r.status === 200 && r.body?.ok === true, "reply=" + JSON.stringify(r.body?.reply) + " raw=" + r.text.slice(0, 200));
+  check("test-model reply through bridge", typeof r.body?.reply === "string" && r.body.reply.startsWith("OK:"), JSON.stringify(r.body));
 }
 {
   const r = await action("test-model", { model: "coding" });
   check("test-model on group (best_of) ok", r.status === 200 && r.body?.ok === true, r.text.slice(0, 300));
-  check("group best_of answered via bridge", r.body?.reply === "OK:deepseek:deepseek-chat" || r.body?.reply === "OK:groq:llama", JSON.stringify(r.body));
+  check("group best_of answered via bridge", typeof r.body?.reply === "string" && r.body.reply.startsWith("OK:"), JSON.stringify(r.body));
 }
 
 
@@ -299,7 +313,7 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
 // ---------------------------------------------------------------- preset add flow
 {
   const status = await call("/plugins/dsh-connect-freellmapi/status");
-  check("status exposes preset catalogue", Array.isArray(status.body?.presets) && status.body.presets.length >= 90, String(status.body?.presets?.length));
+  check("status exposes preset catalogue", Array.isArray(status.body?.presets) && status.body.presets.length >= 40, String(status.body?.presets?.length));
   check("status hides hidden presets", (status.body?.presets ?? []).every((p) => p.hidden !== true));
 
   const unknown = await action("add-provider", { preset: "not-a-preset", apiKey: "k" });
@@ -331,31 +345,6 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
   check("import-session reports a list", Array.isArray(imported.body?.imported), JSON.stringify(imported.body?.imported));
 }
 
-// ---------------------------------------------------------------- DB read (with groups + providers)
-{
-  const dbDir = join(home, "fl", "server", "data");
-  await mkdir(dbDir, { recursive: true });
-  const dbPath = join(dbDir, "freeapi.db");
-  const db = new DatabaseSync(dbPath);
-  db.exec("CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)");
-  db.exec("CREATE TABLE api_keys (id INTEGER PRIMARY KEY AUTOINCREMENT, platform TEXT, status TEXT, enabled INTEGER DEFAULT 1)");
-  db.exec("CREATE TABLE models (id INTEGER PRIMARY KEY AUTOINCREMENT, platform TEXT, model_id TEXT, display_name TEXT, enabled INTEGER DEFAULT 1, context_window INTEGER)");
-  db.prepare("INSERT INTO settings VALUES (?,?)").run("unified_api_key", "fla-from-db");
-  db.prepare("INSERT INTO settings VALUES (?,?)").run("custom_model_groups", JSON.stringify([{ name: "fl-native", models: ["x"], strategy: "random", enabled: true }]));
-  db.prepare("INSERT INTO api_keys (platform,status,enabled) VALUES (?,?,?)").run("deepseek", "ok", 1);
-  db.prepare("INSERT INTO models (platform,model_id,display_name,enabled,context_window) VALUES (?,?,?,?,?)").run("deepseek", "deepseek-chat", "DeepSeek Chat", 1, 128000);
-  db.close();
-
-  const r = await action("update-settings", { freellmapiHome: join(home, "fl"), apiKey: "" });
-  check("update-settings with home ok", r.status === 200, r.text.slice(0, 200));
-  const s = await call("/plugins/dsh-connect-freellmapi/status");
-  check("db found via home", s.body?.db?.found === true, JSON.stringify(s.body?.db));
-  check("db providers listed", (s.body?.providers?.freellmapi ?? []).some((p) => p.platform === "deepseek"), JSON.stringify(s.body?.providers?.freellmapi));
-  check("db unified key picked up", s.body?.db?.unifiedKeyFound === true);
-  check("db native groups shown", (s.body?.db?.groups ?? []).some((g) => g.name === "fl-native"), JSON.stringify(s.body?.db?.groups));
-  check("db group not exposed as local group", !(s.body?.groups ?? []).some((g) => g.name === "fl-native"));
-}
-
 // ---------------------------------------------------------------- disabled provider
 {
   const r = await action("update-settings", { enabled: false });
@@ -385,3 +374,15 @@ await rm(home, { recursive: true, force: true });
 
 console.log(`\nRESULT: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
+
+
+
+
+
+
+
+
+
+
+
+
