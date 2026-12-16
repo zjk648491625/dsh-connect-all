@@ -17,7 +17,7 @@
   "icon": "./icon.svg",
   "main": "lib/index.js",
   "scripts": {
-    "test": "node test/core.test.mjs && node test/client.test.mjs && node test/host.test.mjs",
+    "test": "node test/core.test.mjs && node test/client.test.mjs && node test/host.test.mjs && node test/engine.test.mjs",
     "mock": "node test/mock-freellmapi.mjs"
   },
   "exports": {
@@ -55,12 +55,12 @@
     "yaml": "^2.9.1"
   },
   "optionalDependencies": {
-    "dsh-model-engine-win32-x64": "8.0.13",
-    "dsh-model-engine-win32-arm64": "8.0.13",
-    "dsh-model-engine-darwin-x64": "8.0.13",
     "dsh-model-engine-darwin-arm64": "8.0.13",
+    "dsh-model-engine-darwin-x64": "8.0.13",
+    "dsh-model-engine-linux-arm64": "8.0.13",
     "dsh-model-engine-linux-x64": "8.0.13",
-    "dsh-model-engine-linux-arm64": "8.0.13"
+    "dsh-model-engine-win32-arm64": "8.0.13",
+    "dsh-model-engine-win32-x64": "8.0.13"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": ">=4.0.4 <5.0.0",
@@ -92,5 +92,3 @@
     "url": "https://github.com/zjk648491625/dsh-connect-freellmapi/issues"
   }
 }
-
-

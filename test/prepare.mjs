@@ -65,5 +65,12 @@ export async function prepare() {
       exports: { ".": "./index.js", "./api/openai-completions.lazy": "./api/openai-completions.lazy.js" }
     })
   });
+  // Real dependencies the ported modules need (yaml renders the engine config).
+  const realYaml = join(PLUGIN, "node_modules", "yaml");
+  try {
+    await cp(realYaml, join(dir, "node_modules", "yaml"), { recursive: true });
+  } catch {
+    // yaml not installed in the source tree: tests that need it will say so.
+  }
   return { dir, cleanup: () => rm(dir, { recursive: true, force: true }) };
 }
