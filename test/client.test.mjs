@@ -49,7 +49,14 @@ const slots = [];
 const context = {
   effect(fn) { const d = fn(); return d; },
   locale: {
-    register(namespace, messages) { localeMessages[namespace] = messages; return () => {}; },
+    // Both service overloads: (ns, {zh, en}) and (ns, locale, dict).
+    register(namespace, localeOrMessages, dict) {
+      const target = localeMessages[namespace] ?? (localeMessages[namespace] = {});
+      if (typeof localeOrMessages === "string") target[localeOrMessages] = dict;
+      else Object.assign(target, localeOrMessages);
+      return () => {};
+    },
+    subscribe() { return () => {}; },
     bind(namespace) {
       return (key) => localeMessages[namespace]?.zh?.[key] ?? key;
     }
