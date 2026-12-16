@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const lib = "file:///C:/Users/zjk64/.dsh/profiles/desktop/vendor/dsh-connect-freellmapi/lib/";
+const lib = new URL("../lib/", import.meta.url).href;
 const {
   TIER_LABELS, computeTiers, coolDownSource, poolModelIds, poolSnapshot, poolSourcesFrom, resolvePoolMember
 } = await import(lib + "freepool.js");

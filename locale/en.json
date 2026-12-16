@@ -1,6 +1,6 @@
 {
   "meta": {
-    "title": "Model provider hub",
-    "description": "One hub for every model vendor: adopt credentials already on this machine (environment variables, sign-ins left by clients, CLIs and browser helpers), sign in through the browser, read quota and free allowance, run daily check-in, and route across vendors with one model."
+    "title": "Connect All",
+    "description": "One hub for every model vendor already signed in on this machine (desktop clients, CLIs, terminal tools, browser sessions, subscription OAuth, env vars): multi-account daily check-in, free pool and quota, model groups and the bundled subscription engine."
   }
 }

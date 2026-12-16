@@ -1,4 +1,4 @@
-// Local unit/integration tests for dsh-connect-freellmapi (no DSH host needed).
+// Local unit/integration tests for dsh-connect-all (no DSH host needed).
 import { createServer } from "node:http";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

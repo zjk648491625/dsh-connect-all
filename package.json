@@ -1,7 +1,7 @@
 {
-  "name": "@zjk01/dsh-connect-freellmapi",
-  "displayName": "模型厂商接入 (Provider Hub)",
-  "description": "万能模型厂商接入：自动发现并整合本机已登录的厂商凭据，支持网页授权取 token、积分与免费额度、每日签到，以及跨厂商统一模型调度与模型组。",
+  "name": "@zjk01/dsh-connect-all",
+  "displayName": "连接一切 (Connect All)",
+  "description": "连接一切：把本机已登录的模型厂商（桌面客户端、CLI、终端工具、浏览器会话、订阅 OAuth、环境变量）统一接入 DeepSeek Harness，支持多账号每日签到、免费池与额度、模型组、内置订阅引擎。",
   "version": "0.1.0",
   "license": "MIT",
   "private": false,
@@ -17,7 +17,7 @@
   "icon": "./icon.svg",
   "main": "lib/index.js",
   "scripts": {
-    "test": "node test/core.test.mjs && node test/client.test.mjs && node test/host.test.mjs && node test/engine.test.mjs && node test/freepool.test.mjs && node test/combo.test.mjs && node test/importconfig.test.mjs && node test/localdetect.test.mjs && node test/client-render.test.mjs",
+    "test": "node test/core.test.mjs && node test/client.test.mjs && node test/host.test.mjs && node test/engine.test.mjs && node test/freepool.test.mjs && node test/combo.test.mjs && node test/importconfig.test.mjs && node test/localdetect.test.mjs && node test/checkin.test.mjs && node test/client-render.test.mjs",
     "mock": "node test/mock-freellmapi.mjs"
   },
   "exports": {
@@ -85,11 +85,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/zjk648491625/dsh-connect-freellmapi.git"
+    "url": "git+https://github.com/zjk648491625/dsh-connect-all.git"
   },
-  "homepage": "https://github.com/zjk648491625/dsh-connect-freellmapi#readme",
+  "homepage": "https://github.com/zjk648491625/dsh-connect-all#readme",
   "bugs": {
-    "url": "https://github.com/zjk648491625/dsh-connect-freellmapi/issues"
+    "url": "https://github.com/zjk648491625/dsh-connect-all/issues"
   }
 }
 

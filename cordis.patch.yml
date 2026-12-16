@@ -1,7 +1,8 @@
-# Load the FreeLLMAPI model provider without touching the profile's default model.
-# The plugin reads the FreeLLMAPI configuration (SQLite DB / unified API key) and
-# exposes the gateway's models — plus local model groups — as an ordinary DSH
-# model provider. No separate login flow or environment variable is required.
+# Load Connect All (连接一切) as an ordinary DSH model provider without touching
+# the profile's default model. It brings in every vendor this machine is signed
+# in to — desktop clients, CLIs, terminal tools, browser sessions, subscription
+# OAuth and environment variables — and adds daily check-in, the free pool,
+# model groups and the bundled engine.
 - insert:
     - id: freellmapi-provider
-      name: '@zjk01/dsh-connect-freellmapi'
+      name: '@zjk01/dsh-connect-all'

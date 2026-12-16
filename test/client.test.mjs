@@ -80,7 +80,7 @@ globalThis.clearInterval = () => {};
 const fn = new Function("require", "globalThis", `${code}\n;return undefined;`);
 fn((id) => { if (id === "react") return React; throw new Error(`unexpected require: ${id}`); }, globalThis);
 
-check("loader.load called with package id", factoryRef?.id === "@zjk01/dsh-connect-freellmapi", factoryRef?.id);
+check("loader.load called with package id", factoryRef?.id === "@zjk01/dsh-connect-all", factoryRef?.id);
 check("factory exported", typeof factoryRef?.factory === "function");
 
 const module = factoryRef.factory((id) => { if (id === "react") return React; throw new Error(`unexpected require: ${id}`); });
@@ -89,9 +89,9 @@ check("module has apply", typeof module.apply === "function");
 
 module.apply(context);
 
-check("locale registered", localeMessages["dsh-connect-freellmapi"] !== undefined);
-const zh = localeMessages["dsh-connect-freellmapi"]?.zh ?? {};
-const en = localeMessages["dsh-connect-freellmapi"]?.en ?? {};
+check("locale registered", localeMessages["dsh-connect-all"] !== undefined);
+const zh = localeMessages["dsh-connect-all"]?.zh ?? {};
+const en = localeMessages["dsh-connect-all"]?.en ?? {};
 check("zh locale has tabs", ["tabOverview","tabProviders","tabModels","tabGroups","tabSettings"].every((k) => typeof zh[k] === "string"), Object.keys(zh).length + " keys");
 check("en locale has tabs", ["tabOverview","tabProviders","tabModels","tabGroups","tabSettings"].every((k) => typeof en[k] === "string"), Object.keys(en).length + " keys");
 const zhKeys = Object.keys(zh).sort();
@@ -103,7 +103,7 @@ const names = slots.map((s) => s.spec.name);
 check("settings.section registered", names.includes("settings.section"), names.join(","));
 check("settings.section.icon registered", names.includes("settings.section.icon"));
 check("plugins.bundle.config registered", names.includes("plugins.bundle.config"));
-check("section id is bare plugin name", slots.find((s) => s.spec.name === "settings.section")?.spec.id === "dsh-connect-freellmapi");
+check("section id is bare plugin name", slots.find((s) => s.spec.name === "settings.section")?.spec.id === "dsh-connect-all");
 check("style injected", styles.length === 1 && styles[0].tagName === "style");
 check("style has lb- classes", typeof styles[0].textContent === "string" && styles[0].textContent.includes(".lb-tab"));
 
@@ -158,7 +158,7 @@ const panelTree = panel({ t });
 const panelHtml = renderTree(panelTree);
 check("panel renders", panelHtml.length > 50, panelHtml.slice(0, 120));
 check("panel shows all five tabs", ["概览", "厂商", "模型", "模型组", "设置"].every((label) => panelHtml.includes(label)), panelHtml.slice(0, 200));
-check("panel shows subtitle", panelHtml.includes("FreeLLMAPI"));
+check("panel shows subtitle", panelHtml.includes("连接一切"));
 check("no raw undefined/NaN in output", !/undefined|NaN|\[object Object\]/.test(panelHtml), panelHtml.match(/undefined|NaN|\[object Object\]/g)?.join(","));
 
 const icon = slots.find((s) => s.spec.name === "settings.section.icon").component;

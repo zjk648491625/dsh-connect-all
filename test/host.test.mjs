@@ -24,7 +24,7 @@ const { prepare } = await import("./prepare.mjs");
 const copy = await prepare();
 const { apply, name: pluginName, inject } = await import(`file:///${copy.dir}/lib/index.js`);
 
-check("plugin exports bare name", pluginName === "dsh-connect-freellmapi", pluginName);
+check("plugin exports bare name", pluginName === "dsh-connect-all", pluginName);
 check("plugin injects llm", Array.isArray(inject) && inject.includes("llm"), JSON.stringify(inject));
 
 // ---------------------------------------------------------------- fake host
@@ -78,8 +78,8 @@ const ctx = {
 };
 
 apply(ctx);
-check("status route registered", routes.has("/plugins/dsh-connect-freellmapi/status"));
-check("action route registered", routes.has("/plugins/dsh-connect-freellmapi/action"));
+check("status route registered", routes.has("/plugins/dsh-connect-all/status"));
+check("action route registered", routes.has("/plugins/dsh-connect-all/action"));
 check("adapter registered for freellmapi", adapters.some((a) => a.providers.includes("freellmapi")));
 
 // ---------------------------------------------------------------- mock upstream
@@ -132,12 +132,12 @@ const call = async (path, init) => {
   let body; try { body = JSON.parse(text); } catch { body = undefined; }
   return { status: res.status, body, text };
 };
-const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?action=${encodeURIComponent(name)}`, {
+const action = (name, payload) => call(`/plugins/dsh-connect-all/action?action=${encodeURIComponent(name)}`, {
   method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload ?? {})
 });
 
 {
-  const r = await call("/plugins/dsh-connect-freellmapi/status");
+  const r = await call("/plugins/dsh-connect-all/status");
   check("status 200", r.status === 200 && r.body?.ok === true, r.text.slice(0, 200));
   check("status provider id", r.body?.provider === "freellmapi");
   check("status enabled by default", r.body?.enabled === true);
@@ -159,19 +159,19 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
   });
   check("add-provider ok", r.status === 200 && r.body?.ok === true, r.text.slice(0, 300));
 
-  const s = await call("/plugins/dsh-connect-freellmapi/status");
+  const s = await call("/plugins/dsh-connect-all/status");
   check("catalog has provider models", (s.body?.counts?.extra ?? 0) > 0, JSON.stringify(s.body?.counts));
   check("adapter announced models", releaseCount > 0, String(releaseCount));
 }
 
 // ---------------------------------------------------------------- hide a model
 {
-  const s0 = await call("/plugins/dsh-connect-freellmapi/status");
+  const s0 = await call("/plugins/dsh-connect-all/status");
   const target = (s0.body?.catalog ?? []).find((e) => e.kind === "extra")?.wire;
   check("found a model to hide", typeof target === "string", target);
   const r = await action("update-settings", { hiddenModelIds: [target] });
   check("hidden model saved", r.status === 200, r.text.slice(0, 200));
-  const s = await call("/plugins/dsh-connect-freellmapi/status");
+  const s = await call("/plugins/dsh-connect-all/status");
   check("hidden removed from visible", !(s.body?.catalogVisible ?? []).some((e) => e.wire === target));
   check("hidden counted", (s.body?.counts?.hidden ?? 0) === 1, JSON.stringify(s.body?.counts));
   await action("update-settings", { hiddenModelIds: [] });
@@ -185,7 +185,7 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
   ] });
   check("save-groups ok", r.status === 200 && r.body?.ok === true, r.text.slice(0, 300));
   check("invalid groups dropped", r.body?.groups?.length === 1 && r.body.groups[0].name === "coding", JSON.stringify(r.body?.groups));
-  const s = await call("/plugins/dsh-connect-freellmapi/status");
+  const s = await call("/plugins/dsh-connect-all/status");
   check("group in catalog", s.body?.catalog?.some((e) => e.wire === "coding" && e.kind === "group"));
   check("group counted", (s.body?.counts?.groups ?? 0) === 1, JSON.stringify(s.body?.counts));
   check("group exposes strategy", s.body?.catalog?.find((e) => e.wire === "coding")?.strategy === "best_of");
@@ -202,11 +202,11 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
   const masked = r.body.settings.extraProviders.find((p) => p.id === "groq2");
   const r2 = await action("save-providers", { providers: [{ ...masked, enabled: false }] });
   check("save-providers with masked key ok", r2.status === 200, r2.text.slice(0, 200));
-  const raw = JSON.parse(await readFile(join(home, "state", "dsh-connect-freellmapi", "settings.json"), "utf8"));
+  const raw = JSON.parse(await readFile(join(home, "state", "dsh-connect-all", "settings.json"), "utf8"));
   check("real key retained after masked save", raw.extraProviders.find((p) => p.id === "groq2")?.apiKey === "gsk-secret-key-1234", JSON.stringify(raw.extraProviders.map((p) => p.id)));
   check("enabled flag updated", raw.extraProviders[0].enabled === false);
 
-  const s = await call("/plugins/dsh-connect-freellmapi/status");
+  const s = await call("/plugins/dsh-connect-all/status");
   check("disabled extra provider contributes no models", !(s.body?.catalog ?? []).some((e) => e.kind === "extra"));
 }
 
@@ -221,7 +221,7 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
 
   const applied = await action("apply-import", { token: r.body.token });
   check("apply-import ok", applied.status === 200 && applied.body?.ok === true, applied.text.slice(0, 300));
-  const raw = JSON.parse(await readFile(join(home, "state", "dsh-connect-freellmapi", "settings.json"), "utf8"));
+  const raw = JSON.parse(await readFile(join(home, "state", "dsh-connect-all", "settings.json"), "utf8"));
   const deepseek = raw.extraProviders.find((p) => p.id === "deepseek");
   check("apply-import stored the real key", deepseek?.apiKey === "sk-1234567890abcdefghijklmnop", JSON.stringify(raw.extraProviders.map((p) => [p.id, p.apiKey?.slice(0, 6)])));
   const again = await action("apply-import", { token: r.body.token });
@@ -240,7 +240,7 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
   // Reconnect the mock provider: earlier blocks imported real vendors that are
   // unreachable here, so this block needs a provider it can actually reach.
   await action("add-provider", { preset: "openai", apiKey: "sk-test-1234567890", baseUrl: upstreamBase });
-  const st = await call("/plugins/dsh-connect-freellmapi/status");
+  const st = await call("/plugins/dsh-connect-all/status");
   const target = (st.body?.catalog ?? []).find((e) => e.kind === "extra")?.wire;
   check("a provider model exists to test", typeof target === "string", JSON.stringify((st.body?.catalog ?? []).map((e) => e.wire)));
   const r = await action("test-model", { model: target });
@@ -270,7 +270,7 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
   const ids = (r.body?.providers ?? []).filter((p) => p.source === "env").map((p) => p.id);
   const imported = await action("import-discovered", { ids });
   check("import-discovered ok", imported.status === 200 && imported.body?.ok === true, imported.text.slice(0, 300));
-  const raw = JSON.parse(await readFile(join(home, "state", "dsh-connect-freellmapi", "settings.json"), "utf8"));
+  const raw = JSON.parse(await readFile(join(home, "state", "dsh-connect-all", "settings.json"), "utf8"));
   check("discovered provider stored with real key", raw.extraProviders.some((p) => p.id === "deepseek" && p.apiKey === "sk-" + "a".repeat(32)), JSON.stringify(raw.extraProviders.map((p) => p.id)));
   delete process.env.DEEPSEEK_API_KEY;
 }
@@ -301,7 +301,7 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
   const empty = await action("detect-local", { ids: ["trae", "qoder", "doubao"] });
   check("detect-local accepts a selected batch", empty.status === 200 && Array.isArray(empty.body?.local), empty.text.slice(0, 200));
   check("detect-local only returns the requested ids", (empty.body?.local ?? []).every((entry) => ["trae", "qoder", "doubao"].includes(entry.id)), JSON.stringify(empty.body?.local?.map((e) => e.id)));
-  const status = await call("/plugins/dsh-connect-freellmapi/status");
+  const status = await call("/plugins/dsh-connect-all/status");
   check("status exposes local detection", Array.isArray(status.body?.local), JSON.stringify(status.body?.local).slice(0, 160));
   check("status reports engine management state", typeof status.body?.engine?.management === "boolean", JSON.stringify(status.body?.engine));
   const presetCodex = (status.body?.presets ?? []).find((p) => p.id === "codex");
@@ -318,7 +318,7 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
   check("run-checkin ok", checkin.status === 200 && checkin.body?.ok === true, checkin.text.slice(0, 300));
   check("run-checkin reports state", Array.isArray(checkin.body?.checkin?.results), JSON.stringify(checkin.body?.checkin));
 
-  const status = await call("/plugins/dsh-connect-freellmapi/status");
+  const status = await call("/plugins/dsh-connect-all/status");
   check("status exposes vendors", Array.isArray(status.body?.vendors) && status.body.vendors.length >= 20, String(status.body?.vendors?.length));
   check("status flags checkin capability", status.body?.vendors?.every((v) => typeof v.canCheckin === "boolean"));
   check("status exposes checkin state", status.body?.checkin !== undefined);
@@ -326,7 +326,7 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
 
 // ---------------------------------------------------------------- preset add flow
 {
-  const status = await call("/plugins/dsh-connect-freellmapi/status");
+  const status = await call("/plugins/dsh-connect-all/status");
   check("status exposes preset catalogue", Array.isArray(status.body?.presets) && status.body.presets.length >= 40, String(status.body?.presets?.length));
   check("status hides hidden presets", (status.body?.presets ?? []).every((p) => p.hidden !== true));
 
@@ -343,7 +343,7 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
     baseUrl: upstreamBase
   });
   check("add-provider ok", added.status === 200 && added.body?.ok === true, added.text.slice(0, 300));
-  const raw = JSON.parse(await readFile(join(home, "state", "dsh-connect-freellmapi", "settings.json"), "utf8"));
+  const raw = JSON.parse(await readFile(join(home, "state", "dsh-connect-all", "settings.json"), "utf8"));
   check("add-provider stored the vendor", raw.extraProviders.some((p) => p.id === "openai" && p.apiKey === "sk-" + "9".repeat(40)), JSON.stringify(raw.extraProviders.map((p) => p.id)));
   check("add-provider keeps the given base url", raw.extraProviders.find((p) => p.id === "openai")?.baseUrl === upstreamBase, raw.extraProviders.find((p) => p.id === "openai")?.baseUrl);
 }
@@ -359,11 +359,47 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
   check("import-session reports a list", Array.isArray(imported.body?.imported), JSON.stringify(imported.body?.imported));
 }
 
+// ---------------------------------------------------------------- check-in management
+{
+  const auto = await action("checkin-set-auto", { on: false });
+  check("checkin-set-auto off ok", auto.status === 200 && auto.body?.ok === true, auto.text.slice(0, 200));
+  const s1 = await call("/plugins/dsh-connect-all/status");
+  check("checkin auto flag reflected", s1.body?.checkin?.auto === false, JSON.stringify(s1.body?.checkin?.auto));
+  const addManual = await action("checkin-add-manual", { kind: "lingxi", fields: { wps_sid: "wps-sid-" + "z".repeat(24) }, name: "主号" });
+  check("checkin-add-manual ok", addManual.status === 200 && addManual.body?.ok === true, addManual.text.slice(0, 300));
+  const s2 = await call("/plugins/dsh-connect-all/status");
+  const lingxi = (s2.body?.checkin?.manual ?? []).find((k) => k.id === "lingxi");
+  check("status lists manual account without secret", lingxi?.accounts?.some((a) => a.name === "主号") && !s2.text.includes("wps-sid-" + "z".repeat(24)), JSON.stringify(lingxi));
+  const badManual = await action("checkin-add-manual", { kind: "lingxi", fields: {} });
+  check("checkin-add-manual validates required fields", badManual.status === 400 && badManual.body?.ok === false, badManual.text.slice(0, 200));
+  const addQ = await action("checkin-add-qoder", { pat: "pat-qoder-" + "q".repeat(30), region: "cn", name: "小号" });
+  check("checkin-add-qoder ok", addQ.status === 200 && addQ.body?.ok === true, addQ.text.slice(0, 300));
+  const addD = await action("checkin-add-doubao", { cookie: "sessionid=abc123; uid_tt=xyz", name: "豆包" });
+  check("checkin-add-doubao ok", addD.status === 200 && addD.body?.ok === true, addD.text.slice(0, 300));
+  const s3 = await call("/plugins/dsh-connect-all/status");
+  check("status lists qoder and doubao accounts without secrets", (s3.body?.checkin?.qoders ?? []).some((q) => q.name === "小号") && (s3.body?.checkin?.doubaos ?? []).some((d) => d.name === "豆包") && !s3.text.includes("pat-qoder-" + "q".repeat(30)) && !s3.text.includes("sessionid=abc123"), JSON.stringify({ q: s3.body?.checkin?.qoders, d: s3.body?.checkin?.doubaos }));
+  const customDef = JSON.stringify({ id: "my_site", name: "My Site", short: "My", color: "#123456", unit: "积分", checkin: { method: "POST", url: "https://example.invalid/checkin", headers: { cookie: "{{cookie}}" } }, successPath: "code", successValue: 0 });
+  const imp = await action("checkin-import-custom", { text: customDef });
+  check("checkin-import-custom ok", imp.status === 200 && imp.body?.ok === true, imp.text.slice(0, 300));
+  const s4 = await call("/plugins/dsh-connect-all/status");
+  check("status lists custom service and prompt", (s4.body?.checkin?.custom ?? []).some((c) => c.id === "my_site") && typeof s4.body?.checkin?.prompt === "string" && s4.body.checkin.prompt.length > 0, JSON.stringify(s4.body?.checkin?.custom));
+  const del = await action("checkin-delete-custom", { id: "my_site" });
+  check("checkin-delete-custom ok", del.status === 200 && del.body?.ok === true, del.text.slice(0, 200));
+  const lingxiId = lingxi?.accounts?.[0]?.id;
+  if (lingxiId) {
+    const rem = await action("checkin-remove-manual", { kind: "lingxi", id: lingxiId });
+    check("checkin-remove-manual ok", rem.status === 200 && rem.body?.ok === true, rem.text.slice(0, 200));
+  }
+  const scan = await action("checkin-scan-doubao", {});
+  check("checkin-scan-doubao respects the test guard", scan.status === 200 && Array.isArray(scan.body?.added), scan.text.slice(0, 200));
+  await action("checkin-set-auto", { on: true });
+}
+
 // ---------------------------------------------------------------- disabled provider
 {
   const r = await action("update-settings", { enabled: false });
   check("disable ok", r.status === 200, r.text.slice(0, 200));
-  const s = await call("/plugins/dsh-connect-freellmapi/status");
+  const s = await call("/plugins/dsh-connect-all/status");
   check("disabled reported", s.body?.enabled === false);
   check("disabled reason present", typeof s.body?.capabilities?.reason === "string" && s.body.capabilities.reason.length > 0);
   const t = await action("test-model", { model: "auto" });
@@ -375,7 +411,7 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
 {
   const r = await action("nope");
   check("unknown action 400", r.status === 400 && r.body?.ok === false);
-  const g = await call("/plugins/dsh-connect-freellmapi/action");
+  const g = await call("/plugins/dsh-connect-all/action");
   check("GET action rejected 405", g.status === 405, String(g.status));
 }
 

@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-const lib = "file:///C:/Users/zjk64/.dsh/profiles/desktop/vendor/dsh-connect-freellmapi/lib/";
+const lib = new URL("../lib/", import.meta.url).href;
 const { EngineHost, resolveEngineBinary, renderEngineConfig } = await import(lib + "engine-host.js");
 
 let passed = 0, failed = 0;

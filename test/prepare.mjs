@@ -54,7 +54,7 @@ async function pkg(root, name, files) {
 export async function prepare() {
   const dir = await mkdtemp(join(tmpdir(), "flapi-copy-"));
   await cp(join(PLUGIN, "lib"), join(dir, "lib"), { recursive: true });
-  await writeFile(join(dir, "package.json"), JSON.stringify({ name: "@zjk01/dsh-connect-freellmapi", type: "module", main: "lib/index.js" }), "utf8");
+  await writeFile(join(dir, "package.json"), JSON.stringify({ name: "@zjk01/dsh-connect-all", type: "module", main: "lib/index.js" }), "utf8");
   await pkg(dir, "@deepseek-ai/dsh-llm", { "index.js": LLM });
   await pkg(dir, "@deepseek-ai/dsh-llm-pi-ai", { "index.js": LLM_PI_AI });
   await pkg(dir, "@earendil-works/pi-ai", {

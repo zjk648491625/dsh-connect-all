@@ -1,7 +1,7 @@
 // Combo failover: a combo/<id> request tries members in order.
 import { createServer } from "node:http";
 
-const lib = "file:///C:/Users/zjk64/.dsh/profiles/desktop/vendor/dsh-connect-freellmapi/lib/";
+const lib = new URL("../lib/", import.meta.url).href;
 const { startChatBridge } = await import(lib + "chat.js");
 
 let passed = 0, failed = 0;

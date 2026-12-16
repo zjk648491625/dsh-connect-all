@@ -71,7 +71,7 @@ const entry = {
 };
 const status = {
 	ok: true,
-	plugin: "dsh-connect-freellmapi",
+	plugin: "dsh-connect-all",
 	provider: "freellmapi",
 	displayName: "FreeLLMAPI",
 	enabled: true,
@@ -103,11 +103,26 @@ const status = {
 	groups: [],
 	checkin: {
 		at: undefined,
+		auto: true,
 		results: [
 			{ id: "trae", label: "Trae", state: "already", at: new Date().toISOString() },
-			{ id: "codex", label: "Codex", state: "failed", message: "boom", at: new Date().toISOString() }
+			{ id: "codex", label: "Codex", state: "failed", message: "boom", advice: "重新授权即可", at: new Date().toISOString() },
+			{ id: "qoder:2", label: "Qoder（小号）", state: "signed", credit: 100, at: new Date().toISOString() }
 		],
-		auto: true
+		streaks: { trae: 3 },
+		totals: { qoder: 200 },
+		manual: [
+			{
+				id: "lingxi", label: "WPS 灵犀", how: "在 lingxi.wps.cn 登录后复制 wps_sid",
+				custom: false, fields: [{ key: "wps_sid", label: "wps_sid" }],
+				accounts: [{ id: "1", name: "主号" }]
+			}
+		],
+		qoders: [{ id: "1", name: "主号", region: "cn" }],
+		doubaos: [{ id: "1", name: "豆包（Chrome）", from: "browser" }],
+		officeaces: [{ id: "1", name: "华为项目" }],
+		custom: [{ id: "my-checkin", label: "我的签到", targets: ["example.com"] }],
+		prompt: "请帮我查一下这个站点的签到接口"
 	},
 	local: [
 		{
@@ -209,7 +224,7 @@ const context = {
 
 // ------------------------------------------------------------ load the bundle
 await import(new URL(`file:///${clientPath.replace(/\\/g, "/")}?t=${Date.now()}`).href);
-check("bundle registers a factory", registration?.id === "@zjk01/dsh-connect-freellmapi");
+check("bundle registers a factory", registration?.id === "@zjk01/dsh-connect-all");
 
 const plugin = registration.factory((id) => {
 	if (id === "react") return React;
@@ -221,8 +236,8 @@ check("plugin injects slots and locale", Array.isArray(plugin?.inject) && plugin
 let applyError;
 try { plugin.apply(context); } catch (error) { applyError = error; }
 check("apply succeeds", applyError === undefined, String(applyError));
-check("settings section registered", captured.slots.has("settings.section:dsh-connect-freellmapi"));
-check("plugin page registered", captured.slots.has("plugins.bundle.config:dsh-connect-freellmapi-page"));
+check("settings section registered", captured.slots.has("settings.section:dsh-connect-all"));
+check("plugin page registered", captured.slots.has("plugins.bundle.config:dsh-connect-all-page"));
 check("locale dictionaries registered", Object.keys(captured.dicts).length === 2, JSON.stringify(Object.keys(captured.dicts)));
 
 // ------------------------------------------------------------ render engine
@@ -289,8 +304,8 @@ async function settle(rootComponent, props) {
 	}
 }
 
-const section = captured.slots.get("settings.section:dsh-connect-freellmapi");
-const t = mockLocale.bind("dsh-connect-freellmapi");
+const section = captured.slots.get("settings.section:dsh-connect-all");
+const t = mockLocale.bind("dsh-connect-all");
 
 // Prove the harness enforces the rules of hooks: the real crash was a hook
 // added after an early return, which only a re-render exposes.
@@ -316,7 +331,7 @@ try { await render(); } catch (error) { renderError = error; }
 check("settings panel renders", renderError === undefined, renderError?.stack?.split("\n").slice(0, 3).join(" | "));
 
 // Click through every tab: this is what the user does and what white-screened.
-const tabIds = ["overview", "providers", "models", "free", "groups", "engine", "settings"];
+const tabIds = ["overview", "providers", "models", "free", "groups", "engine", "checkin", "settings"];
 const tabButtons = () => findAll(lastTree, (n) => n.type === "button" && n.props?.role === "tab");
 {
 	const found = tabButtons();
@@ -436,6 +451,27 @@ const clickTab = async (id) => {
 	const closeBtn = findAll(lastTree, (n) => n.type === "button").find((b) => textOf(b) === "关闭");
 	try { closeBtn?.props.onClick(); await render(); } catch { /* ignore */ }
 	check("connect dialog closes", findAll(lastTree, (n) => n.props?.role === "dialog").length === 0);
+}
+
+// ------------------------------------------------------------ check-in tab
+{
+	await clickTab("checkin");
+	const text = textOf(lastTree);
+	check("checkin tab renders results", text.includes("每日签到") && text.includes("今日已签") && text.includes("失败"), text.slice(0, 300));
+	check("checkin tab shows streak, advice and credits", text.includes("连续 3 天") && text.includes("重新授权即可") && text.includes("+100 积分"), text.slice(0, 700));
+	check("checkin tab shows account cards", text.includes("WPS 灵犀") && text.includes("Qoder 账号") && text.includes("豆包账号") && text.includes("OfficeAce") && text.includes("自定义签到服务"), text.slice(0, 900));
+	check("checkin tab shows configured accounts", text.includes("主号") && text.includes("豆包（Chrome）") && text.includes("华为项目") && text.includes("我的签到"), text.slice(0, 1000));
+	check("checkin manual field hint shown", text.includes("在 lingxi.wps.cn 登录后复制 wps_sid"), text.slice(0, 900));
+	const runBtn = findAll(lastTree, (n) => n.type === "button").find((b) => textOf(b) === "全部签到");
+	check("checkin run button present", runBtn !== undefined);
+	let runError;
+	try { await runBtn?.props.onClick(); await render(); } catch (error) { runError = error; }
+	check("running check-in does not throw", runError === undefined, runError?.message);
+	const addBtn = findAll(lastTree, (n) => n.type === "button").find((b) => textOf(b) === "添加");
+	check("manual account add button present", addBtn !== undefined);
+	let addError;
+	try { await addBtn?.props.onClick(); await render(); } catch (error) { addError = error; }
+	check("adding a manual account does not throw", addError === undefined, addError?.message);
 }
 
 // ------------------------------------------------------------ duplicate locale guard

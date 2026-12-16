@@ -73,8 +73,8 @@ await put(join(dsh, "workbuddy-vault", "cn", "acct-1.json"), json({
 	account: { uid: "u1", nickname: "workbuddy-user" }
 }));
 // ---- Engine OAuth credential files ----
-await put(join(dsh, "state", "dsh-connect-freellmapi", "engine", "auth", "codex-acct@gmail.com.json"), "{}");
-await put(join(dsh, "state", "dsh-connect-freellmapi", "engine", "auth", "claude-acct@example.com.json"), "{}");
+await put(join(dsh, "state", "dsh-connect-all", "engine", "auth", "codex-acct@gmail.com.json"), "{}");
+await put(join(dsh, "state", "dsh-connect-all", "engine", "auth", "claude-acct@example.com.json"), "{}");
 // ---- ChatGLM token cache ----
 await put(join(dsh, "state", "dsh-connect-chatglm", "token.json"), json({
 	access: SECRETS.chatglm, refresh: "r", expiresAt: future, savedAt: Date.now()

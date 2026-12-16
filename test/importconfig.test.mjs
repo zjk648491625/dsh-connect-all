@@ -1,5 +1,5 @@
 // Bulk import parser: every input shape a user might paste.
-const lib = "file:///C:/Users/zjk64/.dsh/profiles/desktop/vendor/dsh-connect-freellmapi/lib/";
+const lib = new URL("../lib/", import.meta.url).href;
 const { parseImport, vendorFromKey, vendorFromText, looksLikeKey, mergeModelEntries, buildImportPrompt } = await import(lib + "importconfig.js");
 
 let passed = 0, failed = 0;
