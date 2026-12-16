@@ -6,26 +6,28 @@ One hub that brings **every model vendor already signed in on this machine** int
 
 ## Features
 
-### 1. One-click discovery
-"Discover providers" reads this machine, read-only:
+### 1. Preset provider catalogue
+The Providers tab is the full preset list (104 vendors, mirroring FreeLLMAPI's platform table): search → "Connect" → paste one key (keyless vendors save directly) → the model list is pulled automatically. Every entry links straight to that vendor's key page.
 
-- **environment variables** — the common `<VENDOR>_API_KEY` names for 20+ vendors;
+### 2. Import from this machine
+"Import from this machine" reads — read-only — the vendor credentials this machine already signed in to, and adopts them so their free / granted-credit models are usable right away:
+
+- **environment variables** — the common `<VENDOR>_API_KEY` names;
 - **credential files left by any local client, CLI or browser helper** — the vendor is identified from the **shape of the secret** (`sk-or-v1-…` → OpenRouter, `gsk_…` → Groq, `AIza…` → Gemini, …), not from which product wrote the file;
-- **OpenAI-compatible services already running** — Ollama, LM Studio (no key needed);
-- providers already adopted here (flagged, never duplicated).
+- **OpenAI-compatible services already running** — Ollama, LM Studio (no key needed).
 
-Discovery is offline and read-only, so it is fast; model lists are fetched when you import.
+Discovery is offline and read-only; model lists are fetched on import.
 
-### 2. Browser sign-in
+### 3. Browser sign-in
 Some vendors only issue tokens from a web page. Settings → "Browser sign-in": pick a vendor, start the flow, the plugin opens the sign-in page and listens on a loopback callback; press "Finish" once the browser is done. Pasting a token or callback URL works too.
 
-### 3. Quota and free allowance
+### 4. Quota and free allowance
 For vendors that declare a quota endpoint (DeepSeek, OpenRouter, SiliconFlow, Moonshot, …) the remaining balance is read live and shown. Vendors without one show nothing — no invented numbers.
 
-### 4. Daily check-in
+### 5. Daily check-in
 One click checks in everywhere it is supported, with optional **check-in on Host start** and an **hourly repeat interval**.
 
-### 5. Unified model routing
+### 6. Unified model routing
 Every adopted vendor's models are exposed to DSH through one loopback bridge (`freellmapi` provider):
 
 - ordinary model ids pass through (streaming and tool calls included);
@@ -33,7 +35,7 @@ Every adopted vendor's models are exposed to DSH through one loopback bridge (`f
 - **model groups**: `random` (shuffle + failover), `synthesize` (merge answers), `best_of` (pick the best);
 - FreeLLMAPI's own configuration is read too (read-only SQLite: providers, catalogue, unified key, its custom groups).
 
-### 6. Config import
+### 7. Config import
 - **AI import** — paste a pile of keys and a vendor list (ENV / JSON / CSV / free text); rules parse it first, then a FreeLLMAPI model fills in vendors and base URLs; confirm to import. Plaintext keys never leave the Host — the page only ever holds masks and a one-shot token.
 - **Manual add** — any OpenAI-compatible endpoint.
 
@@ -42,7 +44,7 @@ Every adopted vendor's models are exposed to DSH through one loopback bridge (`f
 | Tab | Contents |
 | --- | --- |
 | Overview | connection state, endpoint, four counters, refresh, open the FreeLLMAPI dashboard, per-model self-test |
-| Providers | FreeLLMAPI providers, adopted providers (toggle / delete / quota / check-in capability), one-click discovery, AI import, manual add |
+| Providers | adopted providers (toggle / delete / quota / check-in), **preset catalogue (104 vendors, search + connect)**, import from this machine, FreeLLMAPI upstream providers |
 | Models | sub-tabs "Upstream models" (search, tick = visible in DSH) and "Finally exposed" |
 | Groups | create / edit / delete / enable, strategy, members, judge model and prompt |
 | Settings | enable switch, FreeLLMAPI URL and key, home / database path, **check-in & quota**, **browser sign-in**, diagnostics |
@@ -106,3 +108,4 @@ npm test    # no interaction, no DSH process; dependency stubs are built in a te
 ## License
 
 MIT
+

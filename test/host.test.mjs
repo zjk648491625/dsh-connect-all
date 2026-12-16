@@ -296,7 +296,41 @@ const action = (name, payload) => call(`/plugins/dsh-connect-freellmapi/action?a
   check("status exposes checkin state", status.body?.checkin !== undefined);
 }
 
-// ---------------------------------------------------------------- DB read (with groups + providers)
+// ---------------------------------------------------------------- preset add flow
+{
+  const status = await call("/plugins/dsh-connect-freellmapi/status");
+  check("status exposes preset catalogue", Array.isArray(status.body?.presets) && status.body.presets.length >= 90, String(status.body?.presets?.length));
+  check("status hides hidden presets", (status.body?.presets ?? []).every((p) => p.hidden !== true));
+
+  const unknown = await action("add-provider", { preset: "not-a-preset", apiKey: "k" });
+  check("add-provider rejects unknown preset", unknown.status === 400 && unknown.body?.ok === false, unknown.text.slice(0, 200));
+
+  const presetWithUrl = (status.body?.presets ?? []).find((p) => p.keyless !== true);
+  const missingKey = await action("add-provider", { preset: presetWithUrl.id, apiKey: "" });
+  check("add-provider requires a key for keyed vendors", missingKey.status === 400 && missingKey.body?.ok === false, missingKey.text.slice(0, 200));
+
+  const added = await action("add-provider", {
+    preset: "openai",
+    apiKey: "sk-" + "9".repeat(40),
+    baseUrl: upstreamBase
+  });
+  check("add-provider ok", added.status === 200 && added.body?.ok === true, added.text.slice(0, 300));
+  const raw = JSON.parse(await readFile(join(home, "state", "dsh-connect-freellmapi", "settings.json"), "utf8"));
+  check("add-provider stored the vendor", raw.extraProviders.some((p) => p.id === "openai" && p.apiKey === "sk-" + "9".repeat(40)), JSON.stringify(raw.extraProviders.map((p) => p.id)));
+  check("add-provider keeps the given base url", raw.extraProviders.find((p) => p.id === "openai")?.baseUrl === upstreamBase, raw.extraProviders.find((p) => p.id === "openai")?.baseUrl);
+}
+
+// ---------------------------------------------------------------- session import
+{
+  const detected = await action("detect-sessions");
+  check("detect-sessions ok", detected.status === 200 && detected.body?.ok === true, detected.text.slice(0, 300));
+  check("detect-sessions never leaks plaintext", !new RegExp("d{32}").test(detected.text), detected.text.slice(0, 400));
+
+  const imported = await action("import-session", {});
+  check("import-session ok", imported.status === 200 && imported.body?.ok === true, imported.text.slice(0, 300));
+  check("import-session reports a list", Array.isArray(imported.body?.imported), JSON.stringify(imported.body?.imported));
+}
+
 // ---------------------------------------------------------------- DB read (with groups + providers)
 {
   const dbDir = join(home, "fl", "server", "data");

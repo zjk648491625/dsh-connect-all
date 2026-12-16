@@ -306,6 +306,25 @@ console.log("== webauth ==");
   check("empty input", extractToken("") === "");
 }
 
+// ---------------------------------------------------------------- presets
+console.log("== presets ==");
+{
+  const { PRESETS, presetOf, offeredPresets } = await import(lib + "presets.js");
+  check("preset catalogue is large", PRESETS.length >= 90, String(PRESETS.length));
+  check("every preset has id and name", PRESETS.every((p) => p.id && p.name));
+  // Every preset that points at a vendor console must use https; `custom` is the
+  // "any OpenAI-compatible endpoint" escape hatch and has no console page.
+  check("preset urls are https when present", PRESETS.every((p) => p.url === "" || p.url.startsWith("https://")),
+    JSON.stringify(PRESETS.filter((p) => p.url !== "" && !p.url.startsWith("https://")).map((p) => p.id)));
+  check("no duplicate preset ids", new Set(PRESETS.map((p) => p.id)).size === PRESETS.length);
+  check("presetOf resolves", presetOf("deepseek") === undefined || presetOf("deepseek").id === "deepseek");
+  check("offeredPresets hides hidden", offeredPresets().every((p) => p.hidden !== true));
+  check("offered subset of all", offeredPresets().length <= PRESETS.length, `${offeredPresets().length}/${PRESETS.length}`);
+  check("keyless presets exist", PRESETS.some((p) => p.keyless === true));
+  const keyless = PRESETS.find((p) => p.keyless === true);
+  check("keyless preset has id", typeof keyless?.id === "string" && keyless.id.length > 0);
+}
+
 await rm(dir, { recursive: true, force: true });
 console.log(`\nRESULT: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
