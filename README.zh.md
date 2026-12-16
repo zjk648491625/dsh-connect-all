@@ -98,15 +98,33 @@ npx dsh plugin --profile desktop add "file:<你的目录>/dsh-connect-freellmapi
 ## 开发与测试
 
 ```bash
-npm test    # 无交互、无 DSH 进程；依赖桩建在临时目录，不污染插件目录
+npm test    # 221 项断言，无交互、无 DSH 进程；依赖桩建在临时目录，不污染插件目录
 ```
 
 - `test/core.test.mjs`：配置解析、SQLite 读取、回环桥、三种模型组策略、厂商注册表、通用凭据发现、网页授权 token 提取。
 - `test/client.test.mjs`：用桩模块加载器 + 桩 React 加载 `lib/client.js`，断言 locale 键、slot 注册与面板渲染。
 - `test/host.test.mjs`：把 `lib/index.js` 挂到假 Cordis 上下文，驱动真实的 `status` / `action` HTTP 处理器。
 
+
+## 对齐 dsh-model 的能力
+
+本插件已按 dsh-model 的能力重建，签到 / 免费池 / 引擎三块直接移植其同源实现（MIT，同作者）：
+
+| 能力 | 状态 |
+| --- | --- |
+| 45 个预置来源 | ✅ 从 dsh-model 的 `sources.js` 提取（free 4 / limited 22 / paid 19，含登录方式与费用说明） |
+| 每日签到 | ✅ 移植 24 文件 271KB：MiniMax Code、WPS 灵犀、百度 DuMate、AStudio、华为 CodeArts、商汤小浣熊、中国电信 TeleAgent、Trae、Qoder、WorkBuddy、豆包、OfficeAce + 自定义签到服务；多账号、北京时间随机延后、失败一小时后重试 |
+| 免费池 | ✅ `free/auto`、`free/smart`、`free/fast` 三个聚合模型；按重置周期排序；限流冷却换家；额度目录 36 条随包发布 |
+| 中转引擎 | ✅ 复用 CLIProxyAPI 8.0.13（随平台 npm 包分发）；自动启动、强制 key 鉴权、只监听 127.0.0.1 |
+| 组合切换 | ✅ `combo/<id>` 按顺序故障转移；限流/额度/过载换下一个，硬错误立即停止 |
+| 模型组 | ✅ `random` / `synthesize` / `best_of` |
+| 设置页 | ✅ 7 个标签：概览 / 厂商 / 模型 / 免费池 / 模型组 / 引擎 / 设置 |
+
+引擎由本插件管理生命周期：首次加载时生成 `config.yaml`、拉起进程、健康检查；卸载时停止。
 ## 许可
 
 MIT
+
+
 
 
