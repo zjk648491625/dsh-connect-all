@@ -201,6 +201,12 @@ function renderNode(node, key) {
 		const props = { ...node.props, children: node.children };
 		const out = node.type(props);
 		activeStore = null;
+		// React's rules of hooks: the count must be identical on every render.
+		const used = store.hookIndex;
+		if (store.hookCount !== undefined && store.hookCount !== used) {
+			throw new Error(`hook count changed for ${node.type.name || "anon"}: ${store.hookCount} -> ${used} (rules of hooks)`);
+		}
+		store.hookCount = used;
 		return renderNode(out, storeKey);
 	}
 	const children = Array.isArray(node.children)
@@ -230,6 +236,21 @@ async function settle(rootComponent, props) {
 
 const section = captured.slots.get("settings.section:dsh-connect-freellmapi");
 const t = mockLocale.bind("dsh-connect-freellmapi");
+
+// Prove the harness enforces the rules of hooks: the real crash was a hook
+// added after an early return, which only a re-render exposes.
+{
+	let flip = false;
+	function Probe() {
+		if (flip) React.useState(1);
+		return React.createElement("div", {});
+	}
+	renderNode(React.createElement(Probe, {}), "probe");
+	flip = true;
+	let thrown;
+	try { renderNode(React.createElement(Probe, {}), "probe"); } catch (error) { thrown = error; }
+	check("hook-order violations are detected", thrown !== undefined && /hook count changed/.test(String(thrown)), String(thrown));
+}
 
 // The SettingsPanel registers through `inject: () => ({ t })`, so the slot
 // component receives `{ t }` plus the owner's close.
