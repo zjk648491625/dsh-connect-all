@@ -851,7 +851,9 @@ const clickTab = async (id) => {
 	const tabs = all.find((n) => n.type === "div" && n.props?.className === "lb-tabs");
 	const bannerIndex = all.indexOf(banner);
 	const tabsIndex = all.indexOf(tabs);
-	check("working banner sits above the tab strip", banner !== undefined && tabsIndex > -1 && bannerIndex < tabsIndex, `${bannerIndex}/${tabsIndex}`);
+	const root = all.find((n) => n.type === "div" && n.props?.className === "lb-root lb-page");
+	const lastChild = root?.children?.[root.children.length - 1];
+	check("working banner sits at the bottom of the page", banner !== undefined && tabsIndex > -1 && bannerIndex > tabsIndex && textOf(lastChild ?? {}).includes("正在处理"), `${bannerIndex}/${tabsIndex}`);
 	releaseHeld?.();
 	await render();
 	await render();

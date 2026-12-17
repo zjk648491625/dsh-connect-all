@@ -80,7 +80,7 @@ Overview · Providers · Models · Free pool · Model groups · Check-in · Sett
 - The old Engine tab is gone (engine state lives in the overview runtime box).
 - The Settings "one-click browser sign-in" card is gone; use "One-click web sign-in" on the Providers tab.
 - The Settings "Check-in & quota" card is gone; check-in, accounts and DIY services live on the Check-in tab.
-- The action banner ("Working…") sits above the tab strip.
+- The action banner ("Working…") sits at the bottom of the page, below the tabs and tab content.
 - The Settings toggle "Enable the Connect All model provider in DSH (serve models to DSH)" controls whether the plugin's aggregated models appear in DSH's picker; saving it on starts the local bridge and engine if they are not running (a failure is reported).
 
 ## Install
