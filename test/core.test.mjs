@@ -96,7 +96,7 @@ function startMock(name, handler) {
       for await (const c of req) chunks.push(c);
       const text = Buffer.concat(chunks).toString("utf8");
       let body; try { body = JSON.parse(text || "{}"); } catch { body = {}; }
-      if (req.method === "POST") requests.push({ server: name, url: req.url, auth: req.headers.authorization, body });
+      if (req.method === "POST") requests.push({ server: name, url: req.url, auth: req.headers.authorization, ua: req.headers["user-agent"], body });
       handler(req, res, body, name);
     });
     server.listen(0, "127.0.0.1", () => resolve({ server, port: server.address().port }));
@@ -203,12 +203,14 @@ async function chat(model, extraBody = {}) {
   const req = requests.filter((x) => x.url === "/v1/chat/completions").at(-1);
   check("passthrough non-stream", p.status === 200 && completionText(JSON.parse(p.text)) === "ANS:mock-a", p.text.slice(0, 200));
   check("upstream got auth header", req.auth === "Bearer unified-test-key", req.auth);
+  check("upstream identifies the plugin client", /^dsh-connect-all\//.test(req.ua ?? ""), req.ua);
   const ps = await chat("mock/mock-a", { stream: true });
   check("passthrough stream", ps.status === 200 && ps.text.includes("ANS:mock-a") && ps.text.includes("[DONE]"), ps.text.slice(0, 200));
   const pe = await chat("extra1/em1");
   check("extra provider routed", pe.status === 200 && JSON.parse(pe.text).choices[0].message.content === "EXTRA:em1", pe.text.slice(0, 200));
   const exReq = requests.filter((x) => x.server === "extra" && x.url === "/v1/chat/completions").at(-1);
   check("extra got its key + stripped model", exReq.auth === "Bearer ek" && exReq.body.model === "em1", JSON.stringify(exReq));
+  check("extra provider identifies the plugin client", /^dsh-connect-all\//.test(exReq.ua ?? ""), exReq.ua);
   const pf = await chat("mock/mock-fail");
   check("upstream error passthrough", pf.status === 500 && pf.text.includes("mock exploded"), pf.text.slice(0, 200));
 }
@@ -337,6 +339,4 @@ console.log("== presets ==");
 await rm(dir, { recursive: true, force: true });
 console.log(`\nRESULT: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
-
-
 

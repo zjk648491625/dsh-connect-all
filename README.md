@@ -25,9 +25,9 @@ It is not an adapter for any one client: desktop apps, CLIs, terminal tools, bro
   - engine OAuth credential files and environment variables.
   - Expired credentials count as signed out.
 - **One detection button**: "Detect this computer" refreshes local sign-in detection and scans importable credentials in one go; results only show vendors not connected yet (already-connected ones are hidden), each with an Import button.
-- **One-click web sign-in**: launches the sign-in page for every web-authorisation vendor (Codex, Claude, Kimi, Grok, Muse, Antigravity, Devin) and polls for completion; already signed-in or connected vendors are skipped. Device flows show the code, callback flows accept a pasted callback URL, and everything can be cancelled.
+- **One-click web sign-in**: if any eligible vendor uses subscription OAuth, a risk notice and explicit confirmation appear before launch; otherwise it launches the sign-in page for every web-authorisation vendor (Codex, Claude, Kimi, Grok, Muse, Antigravity, Devin) and polls for completion. Already signed-in or connected vendors are skipped. Device flows show the code, callback flows accept a pasted callback URL, and everything can be cancelled.
 - **Connect dialog**:
-  - engine OAuth: auth link with Open auth page / Copy link / waiting, device code for device flows, callback URL input for callback flows;
+  - engine OAuth: a subscription-account risk notice, then an auth link with Open auth page / Copy link / waiting, device code for device flows and callback URL input for callback flows;
   - API-key sources: key + base URL, with an "Open key page" button;
   - local-client sources: detected channels and sign-in state.
 - **AI bulk import**: paste FreeLLMAPI JSON / `.env` / CSV / prose; preview then import once.
@@ -72,6 +72,11 @@ One summary box: connected vendors, checked-in vendors (count + comma-separated 
   - The loopback bridge forwards `reasoning_effort` upstream; group members are clamped to their own configured levels (an unconfigured member gets the request as-is, an explicitly disabled member has the parameter removed), and the judge/synthesizer uses its own configured default.
   - Two extra bulk buttons on the Models tab: "Enable thinking for all (base)" (sets every non-group model to Off/Low/Medium/High with default Off) and "Disable thinking for all" (clears every model's thinking config; explicit group configs stay).
   - Whether an upstream accepts a given `reasoning_effort` level is up to that upstream — choose another level or "Not offered" if it is rejected. Engine (subscription) models use the same pass-through.
+- **Request identity and account risk**:
+  - Subscription/OAuth model requests go through the bundled CLIProxyAPI engine, which presents provider-specific official CLI request identities and headers where supported (for example Claude Code `claude-cli/...`, the Codex originator, Grok client headers and Kimi device headers). For model requests, the plugin itself does not add a second spoofing layer on top. Quota lookups use the known client identities where the endpoint expects them (Codex `codex_cli_rs`, Claude `claude-cli/...`) and only read balances.
+  - The WorkBuddy integration resolves the installed desktop client's version for chat/probe requests and uses the CLI identity for token refresh and the catalogue. API-key vendors are called through their official API: the plugin sends an honest `User-Agent: dsh-connect-all/<version>` and OpenRouter attribution headers, and deliberately does not impersonate an official client. Faking an official client on an API-key endpoint does not prevent bans and may itself violate the terms.
+  - **Ban risk cannot be removed.** Using subscription OAuth credentials through any third-party relay may violate the provider's terms and lead to rate limits, account restrictions or bans. Client-like headers only reduce an obvious fingerprint mismatch; they do not change IP/network/TLS fingerprints, request cadence and concurrency, usage patterns or account behaviour. Prefer official API keys or official clients, avoid using a primary account, keep usage normal, and do not share or rotate accounts to evade limits. Automated check-in carries its own risk.
+  - The plugin does not run background model probes against subscription models; the Models tab "Test model" action is user-triggered. Quota lookups only read existing balances and do not refresh credentials.
 
 ### 5. Tab layout
 
@@ -80,7 +85,7 @@ Overview · Providers · Models · Free pool · Model groups · Check-in · Sett
 - The old Engine tab is gone (engine state lives in the overview runtime box).
 - The Settings "one-click browser sign-in" card is gone; use "One-click web sign-in" on the Providers tab.
 - The Settings "Check-in & quota" card is gone; check-in, accounts and DIY services live on the Check-in tab.
-- The action banner ("Working…") sits at the bottom of the page, below the tabs and tab content.
+- The action banner ("Working…") sits at the top of the page, replacing the old subtitle, so its position does not move with the window height. The page fits the settings panel; only the active tab's content scrolls, and list pages scroll with that content, so the outer settings panel does not grow a window scrollbar.
 - The Settings toggle "Enable the Connect All model provider in DSH (serve models to DSH)" controls whether the plugin's aggregated models appear in DSH's picker; saving it on starts the local bridge and engine if they are not running (a failure is reported).
 
 ## Install

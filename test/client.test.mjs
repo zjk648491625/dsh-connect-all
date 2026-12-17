@@ -106,6 +106,7 @@ check("plugins.bundle.config registered", names.includes("plugins.bundle.config"
 check("section id is bare plugin name", slots.find((s) => s.spec.name === "settings.section")?.spec.id === "dsh-connect-all");
 check("style injected", styles.length === 1 && styles[0].tagName === "style");
 check("style has lb- classes", typeof styles[0].textContent === "string" && styles[0].textContent.includes(".lb-tab"));
+check("page fits the settings panel and scrolls inside the active tab", typeof styles[0].textContent === "string" && styles[0].textContent.includes(".lb-page {") && styles[0].textContent.includes("height: 100%") && styles[0].textContent.includes(".lb-page > .lb-panel") && styles[0].textContent.includes("overflow-y: auto"));
 
 // ---- render the panel with a fake status snapshot ----------------------
 const panel = slots.find((s) => s.spec.name === "settings.section").component;
@@ -156,9 +157,9 @@ function renderTree(node, depth = 0) {
 
 const panelTree = panel({ t });
 const panelHtml = renderTree(panelTree);
-check("panel renders", panelHtml.length > 50, panelHtml.slice(0, 120));
-check("panel shows all five tabs", ["概览", "厂商", "模型", "模型组", "设置"].every((label) => panelHtml.includes(label)), panelHtml.slice(0, 200));
-check("panel shows subtitle", panelHtml.includes("连接一切"));
+check("panel renders", panelHtml.includes("连接一切") && panelHtml.includes("概览"), panelHtml.slice(0, 120));
+check("panel shows all tabs", ["概览", "厂商", "模型", "免费池", "模型组", "签到", "设置"].every((label) => panelHtml.includes(label)), panelHtml.slice(0, 200));
+check("panel drops the old subtitle", !panelHtml.includes("万能厂商接入 · 本地登录"), panelHtml.slice(0, 120));
 check("no raw undefined/NaN in output", !/undefined|NaN|\[object Object\]/.test(panelHtml), panelHtml.match(/undefined|NaN|\[object Object\]/g)?.join(","));
 
 const icon = slots.find((s) => s.spec.name === "settings.section.icon").component;
@@ -167,9 +168,7 @@ const iconHtml = renderTree(iconTree);
 check("icon renders data URI", iconHtml.includes("data:image/svg+xml") || JSON.stringify(iconTree).includes("data:image/svg+xml"), JSON.stringify(iconTree).slice(0, 120));
 
 const pluginPage = slots.find((s) => s.spec.name === "plugins.bundle.config").component;
-check("plugin page renders", renderTree(pluginPage({ t })).length > 50);
+check("plugin page renders", renderTree(pluginPage({ t })).includes("连接一切"));
 
 console.log(`\nRESULT: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
-
-

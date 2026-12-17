@@ -498,8 +498,14 @@ const clickTab = async (id) => {
 	check("one-click web auth button present", webBtn !== undefined);
 	let webError;
 	try { await webBtn?.props.onClick(); await render(); await render(); } catch (error) { webError = error; }
+	const webConfirm = textOf(lastTree);
+	check("one-click web auth asks for risk confirmation", webError === undefined && webConfirm.includes("仍要开始授权") && webConfirm.includes("封号风险") && !webConfirm.includes("等待授权"), webError?.message ?? webConfirm.slice(0, 900));
+	const webConfirmBtn = findAll(lastTree, (n) => n.type === "button").find((b) => textOf(b) === "仍要开始授权");
+	let webConfirmError;
+	try { await webConfirmBtn?.props.onClick(); await render(); await render(); } catch (error) { webConfirmError = error; }
 	const afterWeb = textOf(lastTree);
-	check("web auth launches only unsigned vendors", webError === undefined && afterWeb.includes("Claude") && afterWeb.includes("等待授权") && afterWeb.includes("ABCD-1234"), webError?.message ?? afterWeb.slice(0, 900));
+	check("web auth launches only unsigned vendors", webConfirmError === undefined && afterWeb.includes("Claude") && afterWeb.includes("等待授权") && afterWeb.includes("ABCD-1234"), webConfirmError?.message ?? afterWeb.slice(0, 900));
+	check("post-launch web auth keeps the subscription risk notice", afterWeb.includes("封号风险"), afterWeb.slice(0, 900));
 	check("web auth leaves signed-in Codex out", findAll(lastTree, (n) => textOf(n) === "等待授权").length === 1, String(findAll(lastTree, (n) => textOf(n) === "等待授权").length));
 	const cancelAll = findAll(lastTree, (n) => n.type === "button").find((b) => textOf(b) === "全部取消");
 	let cancelError;
@@ -542,6 +548,7 @@ const clickTab = async (id) => {
 	const modalText = textOf(findAll(lastTree, (n) => n.props?.role === "dialog")[0] ?? {});
 	check("codex dialog shows its engine sign-in status", modalText.includes("acct@example.com"), modalText.slice(0, 300));
 	check("browser sign-in dialog does not show the API key form", !modalText.includes("填写 API key"), modalText.slice(0, 300));
+	check("subscription dialog warns about account risk", modalText.includes("订阅 OAuth 模型由内置引擎") && modalText.includes("封号风险"), modalText.slice(0, 500));
 
 	const startBtn = findAll(lastTree, (n) => n.type === "button").find((b) => textOf(b) === "开始授权");
 	check("start authorisation button present", startBtn !== undefined);
@@ -847,13 +854,9 @@ const clickTab = async (id) => {
 	refresh?.props.onClick();
 	await render();
 	const all = findAll(lastTree, () => true);
-	const banner = all.find((n) => n.type === "div" && String(n.props?.className ?? "").includes("lb-banner") && textOf(n).includes("正在处理"));
-	const tabs = all.find((n) => n.type === "div" && n.props?.className === "lb-tabs");
-	const bannerIndex = all.indexOf(banner);
-	const tabsIndex = all.indexOf(tabs);
-	const root = all.find((n) => n.type === "div" && n.props?.className === "lb-root lb-page");
-	const lastChild = root?.children?.[root.children.length - 1];
-	check("working banner sits at the bottom of the page", banner !== undefined && tabsIndex > -1 && bannerIndex > tabsIndex && textOf(lastChild ?? {}).includes("正在处理"), `${bannerIndex}/${tabsIndex}`);
+	const header = all.find((n) => n.type === "div" && n.props?.className === "lb-head");
+	const banner = findAll(header ?? {}, (n) => n.type === "div" && String(n.props?.className ?? "").includes("lb-banner") && textOf(n).includes("正在处理"))[0];
+	check("working banner replaces the header subtitle", banner !== undefined && !findAll(lastTree, (n) => n.props?.className === "lb-sub").length && !textOf(header ?? {}).includes("万能厂商接入"), textOf(header ?? {}).slice(0, 300));
 	releaseHeld?.();
 	await render();
 	await render();
