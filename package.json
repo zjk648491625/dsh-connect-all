@@ -30,6 +30,7 @@
   },
   "files": [
     "lib",
+    "!lib/*.bak-globalscope-*",
     "locale",
     "icon.svg",
     "cordis.patch.yml",
@@ -92,5 +93,4 @@
     "url": "https://github.com/zjk648491625/dsh-connect-all/issues"
   }
 }
-
 
