@@ -179,12 +179,20 @@ const status = {
 let pollReady = false;
 const responseFor = (payload) => ({ ok: true, status: 200, json: async () => payload });
 const requests = [];
+let heldAction = "";
+let releaseHeld = null;
 globalThis.fetch = async (url, init) => {
 	const match = String(url).match(/[?&]action=([^&]+)/);
 	const action = match === null ? "" : decodeURIComponent(match[1]);
 	let body;
 	try { body = init?.body ? JSON.parse(init.body) : undefined; } catch { body = undefined; }
 	if (action.length > 0) requests.push({ action, body });
+	if (heldAction.length > 0 && action === heldAction) {
+		heldAction = "";
+		return new Promise((resolve) => {
+			releaseHeld = () => resolve(responseFor({ ok: true }));
+		});
+	}
 	if (action === "start-signin") {
 		return responseFor({
 			ok: true, id: "auth-1", authorizeUrl: "https://auth.example/start",
@@ -564,30 +572,93 @@ const clickTab = async (id) => {
 	check("models tab uses a single card", findAll(lastTree, (n) => n.type === "div" && n.props?.className === "lb-card").length === 1, String(findAll(lastTree, (n) => n.type === "div" && n.props?.className === "lb-card").length));
 	check("models tab shows metric chips", text.includes("倍率 ×0") && text.includes("速度 90") && text.includes("智能 80") && text.includes("评分 85") && text.includes("活跃 4"), text.slice(0, 900));
 	check("models tab shows paid multiplier and metrics", text.includes("倍率 ×1.25") && text.includes("速度 30") && text.includes("评分 55"), text.slice(0, 1400));
-	check("models tab shows catalogue status", text.includes("FreeLLMAPI 公开目录") && text.includes("511"), text.slice(0, 600));
+	check("models tab no longer mentions FreeLLMAPI", !text.includes("FreeLLMAPI"), text.slice(0, 1200));
+	check("models tab shows catalogue status", text.includes("公开模型目录") && text.includes("511"), text.slice(0, 600));
 
-	const quickButtons = findAll(lastTree, (n) => n.type === "button");
-	const speedTop = quickButtons.find((b) => textOf(b) === "速度 Top 10");
-	check("quick pick buttons present", speedTop !== undefined && quickButtons.some((b) => textOf(b) === "机选最优") && quickButtons.some((b) => textOf(b) === "速度最优") && quickButtons.some((b) => textOf(b) === "智能最优"), String(quickButtons.length));
-	let quickError;
-	try { speedTop?.props.onClick(); await render(); } catch (e) { quickError = e; }
+	const helpButtons = () => findAll(lastTree, (n) => n.type === "button" && String(n.props?.className ?? "").includes("lb-help-btn"));
+	check("grey hint text is hidden behind help icons", !text.includes("勾选 = 在 DSH 中可见") && !text.includes("速度/智能来自公开模型目录") && !text.includes("「一键勾选免费」勾选所有确认免费的模型") && !text.includes("思考强度就是 DSH 模型选择器里的 Effort 档位"), text.slice(0, 1200));
+	check("models tab has help icons", helpButtons().length >= 4, String(helpButtons().length));
+	let helpError;
+	try {
+		helpButtons()[0]?.props.onClick();
+		await render();
+	} catch (e) { helpError = e; }
+	check("clicking a help icon opens the hint popover", helpError === undefined && textOf(lastTree).includes("勾选 = 在 DSH 中可见") && findAll(lastTree, (n) => n.props?.role === "tooltip").length === 1, helpError?.message ?? textOf(lastTree).slice(0, 1000));
+	try {
+		helpButtons()[0]?.props.onClick();
+		await render();
+	} catch { /* ignore */ }
+	check("clicking help again closes the hint", !textOf(lastTree).includes("勾选 = 在 DSH 中可见"));
+
+	const metricSelect = () => findAll(lastTree, (n) => n.type === "select" && n.props?.["aria-label"] === "指标")[0];
+	const metricOptionsText = findAll(metricSelect() ?? {}, (n) => n.type === "option").map((o) => textOf(o));
+	check("metric picker offers range, Top and best modes", ["不限", "速度", "智能", "评分", "活跃", "倍率", "速度 Top", "智能 Top", "评分 Top", "活跃 Top", "速度最优", "智能最优"].every((label) => metricOptionsText.includes(label)) && findAll(lastTree, (n) => n.type === "input" && n.props?.type === "number").length === 0, JSON.stringify(metricOptionsText));
+	check("old quick pick row is gone", !text.includes("快捷选择") && !findAll(lastTree, (n) => n.type === "button" && ["速度最优", "智能最优", "速度 Top 10"].includes(textOf(n))).length, text.slice(0, 800));
 	const rows = () => findAll(lastTree, (n) => n.type === "li" && n.props?.className === "lb-model").map((n) => textOf(n));
-	check("quick speed top marks active and sorts", quickError === undefined && findAll(lastTree, (n) => n.type === "button" && String(n.props?.className ?? "") === "lb-btn lb-btn-primary" && textOf(n) === "速度 Top 10").length === 1 && rows()[0]?.includes("m1") && rows()[1]?.includes("m2"), quickError?.message ?? JSON.stringify(rows().map((r) => r.slice(0, 24))));
+	const rangeInputs = () => findAll(lastTree, (n) => n.type === "input" && n.props?.type === "range");
+	const minRange = () => findAll(lastTree, (n) => n.type === "input" && n.props?.className === "lb-range-min")[0];
+	const maxRange = () => findAll(lastTree, (n) => n.type === "input" && n.props?.className === "lb-range-max")[0];
+	const sortSelect = () => findAll(lastTree, (n) => n.type === "select" && findAll(n, (o) => o.type === "option" && textOf(o) === "名称").length === 1)[0];
+	let topError;
+	try {
+		metricSelect()?.props.onChange({ target: { value: "speedTop" } });
+		await render();
+	} catch (e) { topError = e; }
+	check("selecting speed Top shows a Top slider", topError === undefined && metricSelect()?.props.value === "speedTop" && rangeInputs().length === 1 && textOf(lastTree).includes("Top 10"), topError?.message ?? JSON.stringify(rangeInputs().map((r) => r.props)));
+	check("Top mode locks sorting to its metric", sortSelect()?.props.disabled === true && sortSelect()?.props.value === "speed", JSON.stringify(sortSelect()?.props ?? {}));
+	try {
+		rangeInputs()[0]?.props.onChange({ target: { value: "1" } });
+		await render();
+	} catch { /* ignore */ }
+	check("Top slider limits to top N and sorts by that metric", rows().length === 1 && rows()[0].includes("m1"), JSON.stringify(rows().map((r) => r.slice(0, 24))));
 
-	const speedLabel = findAll(lastTree, (n) => n.type === "label" && textOf(n).includes("速度≥"))[0];
-	const speedInput = findAll(speedLabel, (n) => n.type === "input")[0];
-	let filterError;
-	try { speedInput?.props.onChange({ target: { value: "80" } }); await render(); } catch (e) { filterError = e; }
-	check("speed threshold hides slow models", filterError === undefined && rows().length === 1 && rows()[0].includes("m1"), filterError?.message ?? JSON.stringify(rows().length));
+	let rangeError;
+	try {
+		metricSelect()?.props.onChange({ target: { value: "speed" } });
+		await render();
+	} catch (e) { rangeError = e; }
+	check("selecting speed value shows a dual-thumb range", rangeError === undefined && rangeInputs().length === 2 && textOf(lastTree).includes("0 – 100"), rangeError?.message ?? JSON.stringify(rangeInputs().map((r) => r.props)));
+	try {
+		minRange()?.props.onChange({ target: { value: "80" } });
+		await render();
+	} catch { /* ignore */ }
+	check("speed range hides slow models", rows().length === 1 && rows()[0].includes("m1") && textOf(lastTree).includes("80 – 100"), JSON.stringify(rows().length));
+	try {
+		metricSelect()?.props.onChange({ target: { value: "speed" } });
+		await render();
+		maxRange()?.props.onChange({ target: { value: "50" } });
+		await render();
+	} catch { /* ignore */ }
+	check("upper thumb limits the range", rows().length === 1 && rows()[0].includes("m2") && textOf(lastTree).includes("0 – 50"), JSON.stringify(rows().length));
 
-	const resetBtn = findAll(lastTree, (n) => n.type === "button" && textOf(n) === "重置筛选")[0];
-	try { resetBtn?.props.onClick(); await render(); } catch { /* ignore */ }
+	const resetBtn = () => findAll(lastTree, (n) => n.type === "button" && textOf(n) === "重置筛选")[0];
+	try { resetBtn()?.props.onClick(); await render(); } catch { /* ignore */ }
+	check("reset clears metric ranges", rows().length === 2 && metricSelect()?.props.value === "none", String(rows().length));
+
+	let bestError;
+	try {
+		metricSelect()?.props.onChange({ target: { value: "speedBest" } });
+		await render();
+	} catch (e) { bestError = e; }
+	check("speed best preset opens an editable 80-100 range", bestError === undefined && metricSelect()?.props.value === "speedBest" && rangeInputs().length === 2 && textOf(lastTree).includes("80 – 100") && rows().length === 1 && rows()[0].includes("m1"), bestError?.message ?? JSON.stringify(rows().map((r) => r.slice(0, 24))));
+	try { resetBtn()?.props.onClick(); await render(); } catch { /* ignore */ }
+
+	let autoError;
+	try {
+		const autoBtn = findAll(lastTree, (n) => n.type === "button" && textOf(n) === "机选最优")[0];
+		autoBtn?.props.onClick();
+		await render();
+	} catch (e) { autoError = e; }
+	const actionRow = findAll(lastTree, (n) => n.type === "div" && n.props?.className === "lb-btn-row").find((row) => textOf(row).includes("机选最优") && textOf(row).includes("一键勾选免费") && textOf(row).includes("全部关闭思考"));
+	check("auto best sits in the top bulk action row", actionRow !== undefined, String(autoError ?? ""));
+	check("auto best picks score Top 10", autoError === undefined && metricSelect()?.props.value === "scoreTop" && textOf(lastTree).includes("Top 10") && rows()[0]?.includes("m1"), autoError?.message ?? JSON.stringify(rows().map((r) => r.slice(0, 24))));
+	try { resetBtn()?.props.onClick(); await render(); } catch { /* ignore */ }
 	check("reset clears filters", rows().length === 2, String(rows().length));
 
 	const freeSelect = findAll(lastTree, (n) => n.type === "select" && findAll(n, (o) => o.type === "option" && textOf(o) === "只看免费").length === 1)[0];
 	try { freeSelect?.props.onChange({ target: { value: "free" } }); await render(); } catch { /* ignore */ }
 	check("free filter keeps only free models", rows().length === 1 && rows()[0].includes("m1"), JSON.stringify(rows().map((r) => r.slice(0, 20))));
-	try { resetBtn?.props.onClick(); await render(); } catch { /* ignore */ }
+	try { resetBtn()?.props.onClick(); await render(); } catch { /* ignore */ }
 
 	const bulkStart = requests.length;
 	let bulkError;
@@ -766,6 +837,24 @@ const clickTab = async (id) => {
 	const memberLabel = findAll(lastTree, (n) => n.type === "label" && textOf(n).includes("OpenAI · m1"))[0];
 	const memberCheck = findAll(memberLabel, (n) => n.type === "input")[0];
 	check("AI-generated member is ticked", memberCheck?.props?.checked === true, JSON.stringify(memberCheck?.props ?? {}));
+}
+
+// ------------------------------------------------------ action banner placement
+{
+	await clickTab("models");
+	heldAction = "refresh-models";
+	const refresh = findAll(lastTree, (n) => n.type === "button" && textOf(n) === "刷新")[0];
+	refresh?.props.onClick();
+	await render();
+	const all = findAll(lastTree, () => true);
+	const banner = all.find((n) => n.type === "div" && String(n.props?.className ?? "").includes("lb-banner") && textOf(n).includes("正在处理"));
+	const tabs = all.find((n) => n.type === "div" && n.props?.className === "lb-tabs");
+	const bannerIndex = all.indexOf(banner);
+	const tabsIndex = all.indexOf(tabs);
+	check("working banner sits above the tab strip", banner !== undefined && tabsIndex > -1 && bannerIndex < tabsIndex, `${bannerIndex}/${tabsIndex}`);
+	releaseHeld?.();
+	await render();
+	await render();
 }
 
 // ------------------------------------------------------------ duplicate locale guard
