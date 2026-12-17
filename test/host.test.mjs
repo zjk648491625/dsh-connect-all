@@ -390,7 +390,7 @@ const action = (name, payload) => call(`/plugins/dsh-connect-all/action?action=$
   // sandbox the engine binary is absent, so the refusal must be explicit
   // instead of pretending to open a browser page.
   const started = await action("start-signin", { vendor: "codex" });
-  check("engine source reports the engine is not running", started.status === 400 && /引擎/.test(String(started.body?.error ?? started.text)), started.text.slice(0, 300));
+  check("engine source reports why the engine could not start", started.status === 400 && /内置引擎未运行/.test(String(started.body?.error ?? started.text)) && /未安装引擎二进制/.test(String(started.body?.error ?? started.text)) && !/「引擎」标签/.test(String(started.body?.error ?? started.text)), started.text.slice(0, 300));
   const bad = await action("start-signin", { vendor: "not-a-vendor" });
   check("start-signin rejects unknown vendor", bad.status === 400 && bad.body?.ok === false);
   const missing = await action("poll-signin", { id: "no-such-session" });
@@ -535,7 +535,6 @@ await rm(home, { recursive: true, force: true });
 
 console.log(`\nRESULT: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
-
 
 
 

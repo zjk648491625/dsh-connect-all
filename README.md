@@ -16,8 +16,9 @@ It is not an adapter for any one client: desktop apps, CLIs, terminal tools, bro
 
 ### 1. Providers (Providers tab)
 
-- **One unified list**: the "Signed-in / connected vendors (N)" card at the top merges connected model vendors with locally signed-in desktop clients / CLIs / terminal tools, with badges for connected, signed in, checked in today, streak and quota. Details opens the connect dialog; connected rows can be toggled or deleted.
-- **Preset catalogue** (40+ sources aligned with dsh-model): search → Connect → authorise or paste a key in the dialog.
+- **Top action bar**: the operation hint sits at the very top of the tab, followed by a card with "Add provider", "Detect this computer", "One-click web sign-in" and "Refresh quota".
+- **One unified list**: the "Signed-in / connected vendors (N)" card merges connected model vendors with locally signed-in desktop clients / CLIs / terminal tools, with badges for connected, signed in, checked in today, streak and quota. Details opens the connect dialog; connected rows can be toggled or deleted.
+- **Add-provider dialog** (40+ sources aligned with dsh-model): "Add provider" opens a searchable picker (avatar, search box, connected / signed-in badges); picking a vendor opens the connect dialog to authorise or paste a key. The preset list is no longer rendered inline.
 - **Local sign-in detection** (read-only, never returns secrets):
   - desktop clients: WorkBuddy / WorkBuddy AI, Trae, Qoder, Doubao / DoubaoWork, MiniMax Code, LobsterAI, ChatGLM, QuWork, OpenCode;
   - CLIs / terminal tools: OpenCode, Codex CLI, Claude Code CLI, Gemini CLI, Qwen Code CLI, Kimi CLI, GitHub CLI (`gh`);
@@ -38,7 +39,8 @@ One summary box: connected vendors, checked-in vendors (count + comma-separated 
 ### 3. Daily check-in (Check-in tab)
 
 - **Built-in services**: MiniMax Code, WPS Lingxi, Baidu DuMate, AStudio, Huawei CodeArts, SenseTime Raccoon, China Telecom TeleAgent, OfficeAce (Huawei Cloud), Qoder, Trae, Doubao, WorkBuddy (CN), LobsterAI, Zhipu Qingyan (ChatGLM), QuWork and DIY custom services. All days are Beijing time; Qoder's round opens at 10:00 Beijing.
-- **All services at a glance**: the top of the Check-in tab lists every supported service (built-in + custom) with today's state, whether this computer is signed in, how many accounts are configured and a usage hint. Services that are not signed in or configured are listed too, with instructions to add them in the cards below.
+- **All services at a glance**: the Check-in tab keeps only two cards, "All supported check-in services" and "DIY check-in services". Each service row shows today's state, local sign-in, configured accounts, a usage hint, today's results, streak, cumulative credits and failure advice; services that are not signed in or configured are listed too. The auto check-in toggle, "Check in everywhere", "Refresh results" and "Add check-in" live at the top of that card.
+- **Add-check-in dialog**: "Add check-in" opens a dialog with every former account-credential module (browser sign-in instructions with key / Cookie / token inputs, Qoder PAT, Doubao Cookie + local read, OfficeAce browser sign-in); one service can have multiple accounts.
 - **Multiple accounts**: each account is checked in and reported separately; any success marks the service as done for the day. Local sign-ins and manual accounts participate together (deduplicated).
   - manual credentials for Lingxi, DuMate, AStudio, CodeArts, Raccoon, TeleAgent;
   - Qoder personal access tokens (CN / international);
@@ -54,11 +56,12 @@ One summary box: connected vendors, checked-in vendors (count + comma-separated 
 ### 4. Models and routing
 
 - One loopback bridge exposes every adopted vendor's models to DSH;
-- **Engine**: bundled CLIProxyAPI 8.0.13 for subscription OAuth login and routing;
+- **Engine**: bundled CLIProxyAPI 8.0.13 for subscription OAuth login and routing; starting a subscription authorisation now tries to start the engine on demand, and reports the concrete failure instead of pointing at the removed Engine tab;
 - **Free pool**: `free/auto`, `free/smart`, `free/fast` aggregate models with limit/cooldown failover;
 - **Model groups**: `random`, `synthesize`, `best_of`; "AI-generate group" opens a preset config page (purpose, optional name, strategy, max members), then picks from the configured available models and ticks them in the edit form for you to confirm and save;
 - **Quota**: live balance for vendors that expose a quota endpoint.
 - **Model metrics and filters (Models tab)**:
+  - **Single-card layout**: both the Upstream models and Exposed sub-tabs use one card — title, search / refresh, filters, quick picks and bulk actions on top, the model list below.
   - **Metrics**: speed and intelligence come from FreeLLMAPI's public catalogue (`https://api.freellmapi.co/v1/latest`, fetched daily and cached) — `sizeLabel` / `intelligenceRank` / `speedRank` are converted to 0–100 percentiles and matched by platform + model id first, then model id or model tail. Score = stability 50% + speed 25% + intelligence 25% (stability is the bridge success rate over the last 7 days; 50 until calls are recorded). Activity = bridge calls in the last 7 days. Free = free-catalogue proof, exact FreeLLMAPI match, a `free` model-id tag or a WorkBuddy free flag. Credit multiplier appears when a source provides it (0 when free, averaged across sources). Models without metadata simply show no speed/intelligence but keep activity and free information.
   - **Filters and sorting**: free (all / free only / non-free only), minimum speed / intelligence / score / activity, maximum multiplier; sort by speed, intelligence, score, activity, multiplier or name; Top 10 / Top 20.
   - **Quick picks**: Speed / Intelligence / Score / Activity Top 10 and Top 20, auto best (score Top 10), fastest (speed ≥ threshold, 80 when left empty), smartest (intelligence ≥ threshold, 80 when left empty), reset filters.
@@ -76,6 +79,7 @@ Overview · Providers · Models · Free pool · Model groups · Check-in · Sett
 
 - The old Engine tab is gone (engine state lives in the overview runtime box).
 - The Settings "one-click browser sign-in" card is gone; use "One-click web sign-in" on the Providers tab.
+- The Settings "Check-in & quota" card is gone; check-in, accounts and DIY services live on the Check-in tab.
 - The Settings toggle "Enable the Connect All model provider in DSH (serve models to DSH)" controls whether the plugin's aggregated models appear in DSH's picker; saving it on starts the local bridge and engine if they are not running (a failure is reported).
 
 ## Install
