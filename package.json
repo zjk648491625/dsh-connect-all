@@ -2,7 +2,7 @@
   "name": "@zjk01/dsh-connect-all",
   "displayName": "连接一切 (Connect All)",
   "description": "连接一切：把本机已登录的模型厂商（桌面客户端、CLI、终端工具、浏览器会话、订阅 OAuth、环境变量）统一接入 DeepSeek Harness，支持多账号每日签到、免费池与额度、模型组、内置订阅引擎。",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT",
   "private": false,
   "publishConfig": {
@@ -92,4 +92,5 @@
     "url": "https://github.com/zjk648491625/dsh-connect-all/issues"
   }
 }
+
 
