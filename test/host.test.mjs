@@ -489,11 +489,18 @@ const action = (name, payload) => call(`/plugins/dsh-connect-all/action?action=$
   check("checkin-import-custom ok", imp.status === 200 && imp.body?.ok === true, imp.text.slice(0, 300));
   const s4 = await call("/plugins/dsh-connect-all/status");
   check("status lists custom service and prompt", (s4.body?.checkin?.custom ?? []).some((c) => c.id === "my_site") && typeof s4.body?.checkin?.prompt === "string" && s4.body.checkin.prompt.length > 0, JSON.stringify(s4.body?.checkin?.custom));
-  const services = s4.body?.checkin?.services ?? [];
-  check("checkin services list every built-in", services.length >= 15 && ["trae", "doubao", "xiaohuanxiong", "lobsterai", "chatglm", "quwork"].every((id) => services.some((s) => s.id === id)), JSON.stringify(services.map((s) => s.id)));
-  check("checkin services carry state, how-to and availability", services.every((s) => typeof s.labelZh === "string" && typeof s.hintZh === "string" && typeof s.how === "string" && typeof s.local === "boolean" && typeof s.accounts === "number" && "state" in s), JSON.stringify(services[0]));
-  check("service list counts configured accounts", (services.find((s) => s.id === "lingxi")?.accounts ?? 0) === 1 && (services.find((s) => s.id === "doubao")?.accounts ?? 0) === 1, JSON.stringify({ lingxi: services.find((s) => s.id === "lingxi"), doubao: services.find((s) => s.id === "doubao") }));
-  check("custom services are listed too", services.some((s) => s.id === "my_site" && s.custom === true), JSON.stringify(services.filter((s) => s.custom === true)));
+	const services = s4.body?.checkin?.services ?? [];
+	check("checkin services list every built-in", services.length >= 15 && ["trae", "doubao", "xiaohuanxiong", "lobsterai", "chatglm", "quwork"].every((id) => services.some((s) => s.id === id)), JSON.stringify(services.map((s) => s.id)));
+	check("checkin services carry state, how-to and availability", services.every((s) => typeof s.labelZh === "string" && typeof s.hintZh === "string" && typeof s.how === "string" && typeof s.local === "boolean" && typeof s.accounts === "number" && typeof s.readyAccounts === "number" && typeof s.loggedIn === "boolean" && "state" in s), JSON.stringify(services[0]));
+	check("service list counts configured accounts", (services.find((s) => s.id === "lingxi")?.accounts ?? 0) === 1 && (services.find((s) => s.id === "doubao")?.accounts ?? 0) === 1, JSON.stringify({ lingxi: services.find((s) => s.id === "lingxi"), doubao: services.find((s) => s.id === "doubao") }));
+	check("configured check-in accounts count as logged in", services.find((s) => s.id === "lingxi")?.loggedIn === true && (services.find((s) => s.id === "doubao")?.readyAccounts ?? 0) >= 1);
+	check("unconfigured services are not marked logged in", services.find((s) => s.id === "xiaohuanxiong")?.loggedIn === false && services.find((s) => s.id === "my_site")?.loggedIn === false, JSON.stringify({ xhx: services.find((s) => s.id === "xiaohuanxiong"), custom: services.find((s) => s.id === "my_site") }));
+	check("custom services are listed too", services.some((s) => s.id === "my_site" && s.custom === true), JSON.stringify(services.filter((s) => s.custom === true)));
+	const addCustom = await action("checkin-add-manual", { kind: "my_site", fields: { cookie: "custom-cookie-value" }, name: "站点号" });
+	check("checkin-add-manual works for a custom service", addCustom.status === 200 && addCustom.body?.ok === true, addCustom.text.slice(0, 300));
+	const s5 = await call("/plugins/dsh-connect-all/status");
+	const mySite = (s5.body?.checkin?.services ?? []).find((s) => s.id === "my_site");
+	check("a configured custom service becomes logged in and ready", mySite?.loggedIn === true && mySite?.accounts >= 1 && mySite?.readyAccounts >= 1, JSON.stringify(mySite));
   const del = await action("checkin-delete-custom", { id: "my_site" });
   check("checkin-delete-custom ok", del.status === 200 && del.body?.ok === true, del.text.slice(0, 200));
   const lingxiId = lingxi?.accounts?.[0]?.id;
@@ -535,8 +542,6 @@ await rm(home, { recursive: true, force: true });
 
 console.log(`\nRESULT: ${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);
-
-
 
 
 

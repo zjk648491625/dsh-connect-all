@@ -124,12 +124,15 @@ const status = {
 		at: undefined,
 		auto: true,
 		services: [
-			{ id: "trae", labelZh: "Trae", labelEn: "Trae", how: "local", hintZh: "本机安装并登录 Trae 后自动签到", hintEn: "Auto after signing in to Trae", state: "already", count: 1, local: true, accounts: 0 },
-			{ id: "doubao", labelZh: "豆包", labelEn: "Doubao", how: "local", hintZh: "在豆包电脑版或浏览器登录后自动读取", hintEn: "Sign in to Doubao", state: null, count: 0, local: false, accounts: 1 },
-			{ id: "xiaohuanxiong", labelZh: "商汤小浣熊", labelEn: "SenseTime Raccoon", how: "manual", hintZh: "填入浏览器 Cookie 里的 xhx_token", hintEn: "Paste the xhx_token cookie", state: null, count: 0, local: false, accounts: 0 },
-			{ id: "lobsterai", labelZh: "LobsterAI", labelEn: "LobsterAI", how: "local", hintZh: "在 LobsterAI 客户端登录后自动签到", hintEn: "Auto after signing in to LobsterAI", state: null, count: 0, local: false, accounts: 0 },
-			{ id: "chatglm", labelZh: "智谱清言", labelEn: "Zhipu Qingyan", how: "local", hintZh: "在智谱清言客户端登录后自动签到", hintEn: "Auto after signing in to Zhipu Qingyan", state: null, count: 0, local: true, accounts: 0 },
-			{ id: "quwork", labelZh: "QuWork", labelEn: "QuWork", how: "local", hintZh: "在 QuWork 客户端登录后自动签到", hintEn: "Auto after signing in to QuWork", state: "failed", count: 1, local: false, accounts: 0 }
+			{ id: "trae", labelZh: "Trae", labelEn: "Trae", how: "local", hintZh: "本机安装并登录 Trae 后自动签到", hintEn: "Auto after signing in to Trae", state: "already", count: 1, local: true, accounts: 0, readyAccounts: 1, loggedIn: true },
+			{ id: "qoder", labelZh: "Qoder", labelEn: "Qoder", how: "local", hintZh: "保存 Qoder 个人访问令牌后自动领取", hintEn: "Save a Qoder PAT", state: null, count: 0, local: false, accounts: 1, readyAccounts: 1, loggedIn: true },
+			{ id: "doubao", labelZh: "豆包", labelEn: "Doubao", how: "local", hintZh: "在豆包电脑版或浏览器登录后自动读取", hintEn: "Sign in to Doubao", state: null, count: 0, local: false, accounts: 1, readyAccounts: 1, loggedIn: true },
+			{ id: "workbuddy", labelZh: "WorkBuddy", labelEn: "WorkBuddy", how: "local", hintZh: "登录 WorkBuddy 后自动签到", hintEn: "Auto after signing in to WorkBuddy", state: null, count: 0, local: true, accounts: 0, readyAccounts: 1, loggedIn: true },
+			{ id: "lingxi", labelZh: "WPS 灵犀", labelEn: "WPS Lingxi", how: "manual", hintZh: "本机已登录 WPS 灵犀可自动签到", hintEn: "WPS Lingxi auto sign-in", state: null, count: 0, local: false, accounts: 1, readyAccounts: 1, loggedIn: true },
+			{ id: "xiaohuanxiong", labelZh: "商汤小浣熊", labelEn: "SenseTime Raccoon", how: "manual", hintZh: "填入浏览器 Cookie 里的 xhx_token", hintEn: "Paste the xhx_token cookie", state: null, count: 0, local: false, accounts: 0, readyAccounts: 0, loggedIn: false },
+			{ id: "lobsterai", labelZh: "LobsterAI", labelEn: "LobsterAI", how: "local", hintZh: "在 LobsterAI 客户端登录后自动签到", hintEn: "Auto after signing in to LobsterAI", state: null, count: 0, local: false, accounts: 0, readyAccounts: 0, loggedIn: false },
+			{ id: "chatglm", labelZh: "智谱清言", labelEn: "Zhipu Qingyan", how: "local", hintZh: "在智谱清言客户端登录后自动签到", hintEn: "Auto after signing in to Zhipu Qingyan", state: null, count: 0, local: true, accounts: 0, readyAccounts: 1, loggedIn: true },
+			{ id: "quwork", labelZh: "QuWork", labelEn: "QuWork", how: "local", hintZh: "在 QuWork 客户端登录后自动签到", hintEn: "Auto after signing in to QuWork", state: "failed", count: 1, local: false, accounts: 0, readyAccounts: 0, loggedIn: false }
 		],
 		results: [
 			{ id: "trae", label: "Trae", state: "already", at: new Date().toISOString() },
@@ -785,36 +788,81 @@ const clickTab = async (id) => {
 {
 	await clickTab("checkin");
 	const text = textOf(lastTree);
-	check("checkin tab renders results", text.includes("全部支持的签到服务") && text.includes("今日已签") && text.includes("失败"), text.slice(0, 300));
-	check("checkin tab lists all supported services", text.includes("全部支持的签到服务") && text.includes("商汤小浣熊") && text.includes("豆包") && text.includes("LobsterAI") && text.includes("智谱清言") && text.includes("QuWork"), text.slice(0, 1200));
-	check("service list shows state and how-to hints", text.includes("本机已登录") && text.includes("未检测到登录 / 未配置账号") && text.includes("填入浏览器 Cookie 里的 xhx_token") && text.includes("在 QuWork 客户端登录后自动签到"), text.slice(0, 1800));
-	check("checkin tab shows streak, advice and credits", text.includes("连续 3 天") && text.includes("重新授权即可") && text.includes("+100 积分"), text.slice(0, 700));
+	check("checkin tab lists only signed-in check-in accounts", text.includes("已登录的签到服务") && text.includes("Trae") && text.includes("Qoder") && text.includes("豆包") && text.includes("WorkBuddy") && text.includes("WPS 灵犀") && text.includes("智谱清言"), text.slice(0, 1200));
+	check("checkin tab hides services that are not signed in or configured", !text.includes("商汤小浣熊") && !text.includes("LobsterAI") && !text.includes("QuWork"), text.slice(0, 1600));
+	check("service list shows sign-in state and account hints", text.includes("本机已登录") && text.includes("1 个账号") && text.includes("本机安装并登录 Trae 后自动签到") && text.includes("今日已签") && text.includes("失败"), text.slice(0, 1800));
+	check("checkin tab shows streak, advice and credits", text.includes("连续 3 天") && text.includes("重新授权即可") && text.includes("+100 积分"), text.slice(0, 900));
 	check("checkin page keeps only the services and DIY cards", findAll(lastTree, (n) => n.type === "div" && n.props?.className === "lb-card").length === 2, String(findAll(lastTree, (n) => n.type === "div" && n.props?.className === "lb-card").length));
 	check("results are folded into the service list", text.includes("Qoder（小号）") && text.includes("Codex") && text.includes("其他签到结果") && text.includes("我的签到"), text.slice(0, 1200));
-	check("account modules are no longer inline", !text.includes("Qoder 账号") && !text.includes("豆包账号") && !text.includes("WPS 灵犀") && findAll(lastTree, (n) => n.type === "button" && textOf(n) === "浏览器登录").length === 0, text.slice(0, 1000));
+	check("account modules are no longer inline", !text.includes("Qoder 账号") && !text.includes("豆包账号") && !text.includes("wps_sid") && findAll(lastTree, (n) => n.type === "button" && textOf(n) === "浏览器登录").length === 0, text.slice(0, 1000));
+
+	// One-click detection triggers the host's local detection and refreshes the list.
+	const detectBtn = findAll(lastTree, (n) => n.type === "button").find((b) => textOf(b) === "检测本机登录");
+	check("checkin page has the one-click local detect button", detectBtn !== undefined);
+	let detectError;
+	try { await detectBtn?.props.onClick(); await render(); } catch (error) { detectError = error; }
+	check("checking local sign-in calls detect-local", detectError === undefined && requests.some((r) => r.action === "detect-local" && r.body !== undefined && (r.body.ids === undefined || r.body.ids.length === 0)), detectError?.message);
+
 	const addCheckinBtn = findAll(lastTree, (n) => n.type === "button").find((b) => textOf(b) === "增加签到");
 	check("add check-in button present", addCheckinBtn !== undefined);
 	let addOpenError;
 	try { addCheckinBtn?.props.onClick(); await render(); } catch (error) { addOpenError = error; }
-	const dialog = findAll(lastTree, (n) => n.type === "div" && n.props?.role === "dialog")[0];
-	const dialogText = textOf(dialog ?? {});
-	check("add check-in opens the account modal", addOpenError === undefined && dialog !== undefined && dialogText.includes("按服务填入浏览器登录凭据或 Key") && dialogText.includes("Qoder 账号") && dialogText.includes("豆包账号") && dialogText.includes("OfficeAce（华为云）") && dialogText.includes("WPS 灵犀"), addOpenError?.message ?? dialogText.slice(0, 700));
-	check("modal shows browser sign-in and configured accounts", dialogText.includes("浏览器登录") && dialogText.includes("主号") && dialogText.includes("豆包（Chrome）") && dialogText.includes("华为项目"), dialogText.slice(0, 1000));
-	check("checkin manual field hint shown in modal", dialogText.includes("在 lingxi.wps.cn 登录后复制 wps_sid"), dialogText.slice(0, 1200));
+	const picker = findAll(lastTree, (n) => n.type === "div" && n.props?.role === "dialog")[0];
+	const pickerText = textOf(picker ?? {});
+	const pickerSearch = findAll(picker ?? {}, (n) => n.type === "input")[0];
+	check("add check-in opens the vendor picker modal", addOpenError === undefined && picker !== undefined && String(picker.props?.className ?? "").includes("lb-picker-modal") && pickerText.includes("只列出支持签到的厂商") && pickerSearch?.props?.placeholder === "搜索签到厂商", addOpenError?.message ?? pickerText.slice(0, 500));
+	const pickerRows = () => findAll(lastTree, (n) => n.type === "li" && n.props?.className === "lb-picker-row");
+	check("check-in picker lists all check-in vendors (including not signed in)", pickerRows().length === 9 && pickerText.includes("商汤小浣熊") && pickerText.includes("QuWork") && !pickerText.includes("OpenAI") && !pickerText.includes("Claude"), String(pickerRows().length));
+	try {
+		const search = findAll(picker, (n) => n.type === "input")[0];
+		search?.props?.onChange({ target: { value: "浣熊" } });
+		await render();
+	} catch { /* ignore */ }
+	check("check-in picker search filters vendors", pickerRows().length === 1 && textOf(pickerRows()[0]).includes("商汤小浣熊"), String(pickerRows().length));
+	try {
+		const currentPicker = findAll(lastTree, (n) => n.type === "div" && n.props?.role === "dialog")[0];
+		const search = findAll(currentPicker ?? {}, (n) => n.type === "input")[0];
+		search?.props?.onChange({ target: { value: "" } });
+		await render();
+	} catch { /* ignore */ }
+	const lingxiRow = findAll(lastTree, (n) => n.type === "li" && n.props?.className === "lb-picker-row" && textOf(n).includes("WPS 灵犀"))[0];
+	const pickLingxi = findAll(lingxiRow ?? {}, (n) => n.type === "button").find((b) => textOf(b) === "接入");
+	check("check-in picker rows have a connect button", pickLingxi !== undefined);
+	let pickError;
+	try { pickLingxi?.props.onClick(); await render(); } catch (error) { pickError = error; }
+	const detail = findAll(lastTree, (n) => n.type === "div" && n.props?.role === "dialog")[0];
+	const detailText = textOf(detail ?? {});
+	check("picking a check-in vendor opens its detail dialog", pickError === undefined && detailText.includes("增加签到：WPS 灵犀") && detailText.includes("在 lingxi.wps.cn 登录后复制 wps_sid") && detailText.includes("主号"), pickError?.message ?? detailText.slice(0, 800));
+	const addBtn = findAll(detail ?? {}, (n) => n.type === "button").find((b) => textOf(b) === "添加");
+	check("manual account add button present", addBtn !== undefined);
+	let addError;
+	try { await addBtn?.props.onClick(); await render(); } catch (error) { addError = error; }
+	check("adding a manual account calls checkin-add-manual", addError === undefined && requests.some((r) => r.action === "checkin-add-manual" && r.body?.kind === "lingxi"), addError?.message ?? JSON.stringify(requests.slice(-3)));
+	const closeDetail = findAll(lastTree, (n) => n.type === "button" && textOf(n) === "关闭" && n.props?.className !== "lb-modal-x")[0];
+	try { closeDetail?.props.onClick(); await render(); } catch { /* ignore */ }
+	check("check-in detail dialog closes", findAll(lastTree, (n) => n.props?.role === "dialog").length === 0);
+
+	// Local services show their detected channels and can be re-detected from the dialog.
+	const addCheckinBtn2 = findAll(lastTree, (n) => n.type === "button").find((b) => textOf(b) === "增加签到");
+	try { addCheckinBtn2?.props.onClick(); await render(); } catch { /* ignore */ }
+	const traeRow = findAll(lastTree, (n) => n.type === "li" && n.props?.className === "lb-picker-row" && textOf(n).includes("Trae"))[0];
+	const pickTrae = findAll(traeRow ?? {}, (n) => n.type === "button").find((b) => textOf(b) === "接入");
+	try { pickTrae?.props.onClick(); await render(); } catch { /* ignore */ }
+	const localDetail = findAll(lastTree, (n) => n.type === "div" && n.props?.role === "dialog")[0];
+	const localDetailText = textOf(localDetail ?? {});
+	check("local check-in vendor shows detected channels", localDetailText.includes("增加签到：Trae") && localDetailText.includes("本机登录状态") && localDetailText.includes("Trae CN") && localDetailText.includes("客户端"), localDetailText.slice(0, 800));
+	const detectTrae = findAll(localDetail ?? {}, (n) => n.type === "button").find((b) => textOf(b) === "检测本机登录");
+	let detectTraeError;
+	try { await detectTrae?.props.onClick(); await render(); } catch (error) { detectTraeError = error; }
+	check("vendor dialog detects only that vendor", detectTraeError === undefined && requests.some((r) => r.action === "detect-local" && Array.isArray(r.body?.ids) && r.body.ids.includes("trae")), detectTraeError?.message);
+	const closeLocal = findAll(lastTree, (n) => n.type === "button" && textOf(n) === "关闭" && n.props?.className !== "lb-modal-x")[0];
+	try { closeLocal?.props.onClick(); await render(); } catch { /* ignore */ }
+
 	const runBtn = findAll(lastTree, (n) => n.type === "button").find((b) => textOf(b) === "全部签到");
 	check("checkin run button present", runBtn !== undefined);
 	let runError;
 	try { await runBtn?.props.onClick(); await render(); } catch (error) { runError = error; }
 	check("running check-in does not throw", runError === undefined, runError?.message);
-	const currentDialog = findAll(lastTree, (n) => n.type === "div" && n.props?.role === "dialog")[0];
-	const addBtn = findAll(currentDialog ?? {}, (n) => n.type === "button").find((b) => textOf(b) === "添加");
-	check("manual account add button present", addBtn !== undefined);
-	let addError;
-	try { await addBtn?.props.onClick(); await render(); } catch (error) { addError = error; }
-	check("adding a manual account does not throw", addError === undefined, addError?.message);
-	const closeModal = findAll(lastTree, (n) => n.type === "button" && textOf(n) === "关闭" && n.props?.className !== "lb-modal-x")[0];
-	try { closeModal?.props.onClick(); await render(); } catch { /* ignore */ }
-	check("add check-in modal closes", findAll(lastTree, (n) => n.props?.role === "dialog").length === 0);
 }
 
 // ------------------------------------------------------------ settings tab
